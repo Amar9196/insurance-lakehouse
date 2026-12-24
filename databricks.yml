@@ -1,0 +1,19 @@
+bundle:
+  name: insurance-lakehouse
+
+variables:
+  workspace_host:
+    description: Databricks workspace URL
+  catalog:
+    description: Unity Catalog catalog name
+    default: insurance_dev
+
+include:
+  - resources/*.yml
+
+targets:
+  dev:
+    mode: development
+    default: true
+    workspace:
+      host: ${var.workspace_host}
