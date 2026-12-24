@@ -53,6 +53,7 @@ class GeneratorConfig:
     customer_change_rate: float = 0.01  # share of customers changing address/risk daily
     policy_change_rate: float = 0.01  # share of policies changing premium/status daily
     claim_resolve_rate: float = 0.25  # daily chance an open claim is resolved
+    annual_claim_rate: float = ref.ANNUAL_CLAIM_RATE  # claim probability per policy-year
 
 
 class _World:
@@ -173,7 +174,7 @@ class _World:
 
     # ---------- claims ----------
     def new_claims(self, day: date) -> list[dict]:
-        daily_rate = ref.ANNUAL_CLAIM_RATE / 365
+        daily_rate = self.cfg.annual_claim_rate / 365
         out = []
         for p in self.policies.values():
             if p["status"] != "ACTIVE" or day < date.fromisoformat(p["effective_date"]):

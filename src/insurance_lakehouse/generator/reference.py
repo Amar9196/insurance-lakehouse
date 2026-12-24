@@ -38,5 +38,6 @@ CLAIM_MEAN_AMOUNT = {
     "COLLISION": 5200, "THEFT": 9800, "VANDALISM": 1800, "WEATHER": 3100, "LIABILITY": 7400,
 }
 
-# Annual claim probability per active policy.
-ANNUAL_CLAIM_RATE = 0.06
+# Default annual claim probability per active policy. With the premium and severity
+# assumptions above this gives a loss ratio of roughly 60 to 70 percent.
+ANNUAL_CLAIM_RATE = 0.12

@@ -20,11 +20,13 @@ def main() -> None:
     p.add_argument("--new-per-day", type=int, default=10)
     p.add_argument("--seed", type=int, default=42)
     p.add_argument("--dirty-rate", type=float, default=0.01)
+    p.add_argument("--claim-rate", type=float, default=0.12, help="annual claims per policy")
     a = p.parse_args()
 
     cfg = GeneratorConfig(
         out_dir=a.out, start_date=a.start_date, days=a.days, initial_customers=a.customers,
         new_customers_per_day=a.new_per_day, seed=a.seed, dirty_rate=a.dirty_rate,
+        annual_claim_rate=a.claim_rate,
     )
     for entity, n in generate_batches(cfg).items():
         print(f"{entity:15s} {n:>9,d} rows")
