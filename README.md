@@ -16,6 +16,12 @@ pip install -e ".[dev]"
 ruff check . && pytest
 ```
 
+Generate synthetic batch data:
+
+```bash
+python data/generator/generate.py --out data/generated --days 30 --customers 5000
+```
+
 AWS infrastructure:
 
 ```bash
