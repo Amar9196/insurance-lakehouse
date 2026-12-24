@@ -1,1 +1,32 @@
-# insurance-lakehouse
+# Insurance Lakehouse Platform
+
+Personal auto insurance lakehouse on Databricks and AWS with batch and streaming pipelines.
+
+- Design: [docs/DESIGN.md](docs/DESIGN.md)
+- Batch: `batch/` (Auto Loader, Bronze/Silver/Gold, SCD Type 2, KPI marts)
+- Streaming: `streaming/` (Kinesis, Structured Streaming, fraud rules)
+- Infrastructure: `infra/terraform/` (S3, Kinesis, IAM, Budgets)
+- Deployment: `databricks.yml` (Databricks Asset Bundle)
+
+## Getting started
+
+```bash
+python -m venv .venv && source .venv/bin/activate
+pip install -e ".[dev]"
+ruff check . && pytest
+```
+
+AWS infrastructure:
+
+```bash
+cd infra/terraform
+cp example.tfvars terraform.tfvars   # fill in values
+terraform init && terraform plan
+```
+
+Databricks bundle:
+
+```bash
+databricks bundle validate -t dev
+databricks bundle deploy -t dev
+```
