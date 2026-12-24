@@ -24,6 +24,12 @@ cp example.tfvars terraform.tfvars   # fill in values
 terraform init && terraform plan
 ```
 
+Load data into Databricks (after running `setup/01_unity_catalog.sql`):
+
+```bash
+data/generator/upload_to_volume.sh data/generated insurance_dev
+```
+
 Databricks bundle:
 
 ```bash

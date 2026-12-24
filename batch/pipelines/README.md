@@ -1,2 +1,7 @@
-Batch pipeline sources (Bronze, Silver, Gold) go here.
-Planned: `bronze_ingest.py`, `silver_transform.py`, `gold_dimensions.sql`, `gold_facts.py`, `gold_marts.sql`.
+Batch pipeline sources.
+
+| File | Layer | Status |
+|---|---|---|
+| `bronze_ingest.py` | Bronze (Auto Loader) | Done |
+| `silver_transform.py` | Silver | Planned |
+| `gold_*.py` / `gold_*.sql` | Gold | Planned |

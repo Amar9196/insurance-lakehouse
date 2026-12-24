@@ -1,0 +1,14 @@
+resources:
+  pipelines:
+    batch_pipeline:
+      name: insurance-batch-${bundle.target}
+      catalog: ${var.catalog}
+      schema: bronze
+      serverless: true
+      continuous: false
+      channel: CURRENT
+      configuration:
+        landing_root: /Volumes/${var.catalog}/bronze/landing_vol
+      libraries:
+        - file:
+            path: ../batch/pipelines/bronze_ingest.py
