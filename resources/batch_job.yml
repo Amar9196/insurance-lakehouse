@@ -1,0 +1,32 @@
+resources:
+  jobs:
+    batch_job:
+      name: insurance-batch-daily-${bundle.target}
+      max_concurrent_runs: 1
+      queue:
+        enabled: true
+      schedule:
+        quartz_cron_expression: "0 0 6 * * ?"
+        timezone_id: UTC
+        pause_status: PAUSED
+      tasks:
+        - task_key: bronze
+          pipeline_task:
+            pipeline_id: ${resources.pipelines.batch_pipeline.id}
+        - task_key: silver
+          depends_on:
+            - task_key: bronze
+          pipeline_task:
+            pipeline_id: ${resources.pipelines.silver_pipeline.id}
+        - task_key: gold
+          depends_on:
+            - task_key: silver
+          pipeline_task:
+            pipeline_id: ${resources.pipelines.gold_pipeline.id}
+        - task_key: dq_gate
+          depends_on:
+            - task_key: gold
+          sql_task:
+            warehouse_id: ${var.warehouse_id}
+            file:
+              path: ../batch/jobs/dq_gate.sql

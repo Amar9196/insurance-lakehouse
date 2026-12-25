@@ -36,6 +36,13 @@ Load data into Databricks (after running `setup/01_unity_catalog.sql`):
 data/generator/upload_to_volume.sh data/generated insurance_dev
 ```
 
+Run the batch job (Bronze, Silver, Gold, quality gate):
+
+```bash
+databricks bundle deploy -t dev
+databricks bundle run batch_job -t dev
+```
+
 Databricks bundle:
 
 ```bash

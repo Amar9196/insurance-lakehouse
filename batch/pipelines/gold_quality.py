@@ -1,6 +1,7 @@
 """Gold data quality checks, published to <catalog>.ops.dq_gold_checks.
 
-Each row is one check: how many rows it examined, how many failed, and PASS or FAIL.
+Each row is one check: how many rows it examined, how many failed, PASS or FAIL, and a
+severity. The orchestration job stops on ERROR failures and only reports WARN failures.
 """
 
 import dlt
@@ -71,6 +72,8 @@ def dq_gold_checks():
         f"""
         SELECT check_name, checked_rows, failed_rows,
                CASE WHEN failed_rows = 0 THEN 'PASS' ELSE 'FAIL' END AS status,
+               CASE WHEN check_name = 'fact_claim_policy_resolved' THEN 'WARN'
+                    ELSE 'ERROR' END AS severity,
                current_timestamp() AS checked_at
         FROM ({union})
         """

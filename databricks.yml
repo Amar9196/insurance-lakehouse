@@ -6,6 +6,11 @@ variables:
     description: Unity Catalog catalog name
     default: insurance_dev
 
+  warehouse_id:
+    description: SQL warehouse used by SQL tasks
+    lookup:
+      warehouse: Serverless Starter Warehouse
+
 include:
   - resources/*.yml
 
