@@ -1,0 +1,20 @@
+resources:
+  pipelines:
+    gold_pipeline:
+      name: insurance-gold-${bundle.target}
+      catalog: ${var.catalog}
+      schema: gold
+      serverless: true
+      continuous: false
+      channel: CURRENT
+      configuration:
+        catalog_name: ${var.catalog}
+      libraries:
+        - file:
+            path: ../batch/pipelines/gold_dimensions.py
+        - file:
+            path: ../batch/pipelines/gold_facts.py
+        - file:
+            path: ../batch/pipelines/gold_marts.py
+        - file:
+            path: ../batch/pipelines/gold_quality.py
