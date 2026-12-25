@@ -39,6 +39,7 @@ data/generator/upload_to_volume.sh data/generated insurance_dev
 Databricks bundle:
 
 ```bash
+databricks auth login --host https://<your-workspace>.cloud.databricks.com
 databricks bundle validate -t dev
 databricks bundle deploy -t dev
 ```
