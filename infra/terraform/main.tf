@@ -1,10 +1,6 @@
-data "aws_caller_identity" "current" {}
-
 locals {
   landing_bucket = "${var.name_prefix}-ins-lake-landing"
   lake_bucket    = "${var.name_prefix}-ins-lake-uc"
-  role_name      = "databricks-uc-access"
-  role_arn       = "arn:aws:iam::${data.aws_caller_identity.current.account_id}:role/${local.role_name}"
 }
 
 # ---------- S3 ----------
@@ -66,71 +62,9 @@ resource "aws_kinesis_stream" "streams" {
   retention_period = 24
 }
 
-# ---------- IAM role for Unity Catalog storage credential ----------
-data "aws_iam_policy_document" "trust" {
-  statement {
-    actions = ["sts:AssumeRole"]
-    principals {
-      type        = "AWS"
-      identifiers = [var.unity_catalog_trust_principal]
-    }
-    condition {
-      test     = "StringEquals"
-      variable = "sts:ExternalId"
-      values   = [var.databricks_account_id]
-    }
-  }
-  # The role must be able to assume itself (Unity Catalog requirement).
-  statement {
-    actions = ["sts:AssumeRole"]
-    principals {
-      type        = "AWS"
-      identifiers = ["arn:aws:iam::${data.aws_caller_identity.current.account_id}:root"]
-    }
-    condition {
-      test     = "ArnEquals"
-      variable = "aws:PrincipalArn"
-      values   = [local.role_arn]
-    }
-  }
-}
-
-resource "aws_iam_role" "uc_access" {
-  name               = local.role_name
-  assume_role_policy = data.aws_iam_policy_document.trust.json
-}
-
-data "aws_iam_policy_document" "uc_access" {
-  statement {
-    actions   = ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"]
-    resources = ["${aws_s3_bucket.landing.arn}/*", "${aws_s3_bucket.lake.arn}/*"]
-  }
-  statement {
-    actions   = ["s3:ListBucket", "s3:GetBucketLocation"]
-    resources = [aws_s3_bucket.landing.arn, aws_s3_bucket.lake.arn]
-  }
-  statement {
-    actions = [
-      "kinesis:DescribeStream",
-      "kinesis:DescribeStreamSummary",
-      "kinesis:GetRecords",
-      "kinesis:GetShardIterator",
-      "kinesis:ListShards",
-      "kinesis:SubscribeToShard",
-    ]
-    resources = [for s in aws_kinesis_stream.streams : s.arn]
-  }
-  statement {
-    actions   = ["sts:AssumeRole"]
-    resources = [local.role_arn]
-  }
-}
-
-resource "aws_iam_role_policy" "uc_access" {
-  name   = "uc-access"
-  role   = aws_iam_role.uc_access.id
-  policy = data.aws_iam_policy_document.uc_access.json
-}
+# The IAM role for Unity Catalog is not managed here. Databricks creates it, together with the
+# storage credential and the external location, through the automated setup in Catalog Explorer
+# (see docs/AWS_SETUP.md). The buckets below must exist first.
 
 # ---------- Cost guardrail ----------
 resource "aws_budgets_budget" "monthly" {
