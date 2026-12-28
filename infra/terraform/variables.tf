@@ -16,3 +16,9 @@ variable "budget_limit_usd" {
 variable "budget_email" {
   type = string
 }
+
+variable "enable_kinesis" {
+  description = "Create the Kinesis streams. Provisioned shards cost about $0.015 per shard-hour, so enable only while streaming."
+  type        = bool
+  default     = false
+}

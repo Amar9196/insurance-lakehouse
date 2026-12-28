@@ -56,7 +56,7 @@ resource "aws_s3_bucket_lifecycle_configuration" "landing" {
 
 # ---------- Kinesis ----------
 resource "aws_kinesis_stream" "streams" {
-  for_each         = toset(["claim-events", "telematics-events"])
+  for_each         = var.enable_kinesis ? toset(["claim-events", "telematics-events"]) : toset([])
   name             = each.key
   shard_count      = 1
   retention_period = 24
