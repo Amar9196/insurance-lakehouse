@@ -1,0 +1,128 @@
+# Project Gallery
+
+Screenshots from the running Databricks workspace and AWS account. Personal identifiers (email,
+AWS account ID, external ID, workspace ID) are masked.
+
+## 1. Dashboard
+
+![Overview KPIs](images/dashboard_overview_kpis.png)
+**Overview page.** Earned premium $911K, incurred loss $579K, loss ratio 63.5% and 126 claims.
+Monthly loss ratio against a 65% target line, and loss ratio by region.
+
+![Overview quality](images/dashboard_overview_quality.png)
+**Overview page, lower half.** Loss ratio by coverage, average claim amount by claim type, claims
+per 100 policy-months by region, and the 8 Gold data quality checks. Seven pass. The one warning
+(`fact_claim_policy_resolved`, 1 of 162 claims) is a claim whose policy was quarantined in Silver.
+
+![Streaming KPIs](images/dashboard_streaming_kpis.png)
+**Streaming page.** 1.57K claims opened, $8.25M claimed, 225 fraud alerts and 30 quarantined events.
+Claims opened and paid per 5-minute window, and fraud alerts by rule.
+
+![Streaming alerts](images/dashboard_streaming_alerts.png)
+**Streaming page, lower half.** The fraud alert table (repeated first notice of loss within 24 hours)
+and quarantined events by the quality rule they failed.
+
+## 2. Orchestration
+
+![Jobs and pipelines](images/jobs_pipelines_list.png)
+**Jobs and Pipelines.** Four ETL pipelines (Bronze, Silver, Gold, streaming) and two jobs. Both
+schedules are paused. The red run on the streaming pipeline is its first run, which failed on a
+Kinesis column name and was fixed.
+
+![Batch job runs](images/job_batch_runs.png)
+**Batch job run history.** Four tasks (`bronze`, `silver`, `gold`, `dq_gate`) per run. Schedule is
+06:00 UTC and paused.
+
+![Batch job graph](images/job_batch_run_graph.png)
+**Batch job run graph.** Bronze 31 s, Silver 31 s, Gold 41 s, quality gate 8 s, total 1 min 54 s.
+The run read 59,531 rows across 38 queries. Three pipeline tasks and one SQL task.
+
+![Batch job timeline](images/job_batch_run_timeline.png)
+**Batch job timeline.** Sequential execution: each task starts when its upstream task finishes.
+
+![Batch job tasks](images/job_batch_run_tasks.png)
+**Batch job task list.** Task types, resources and dependencies. The gate is a SQL file that fails the
+run when an ERROR-level check fails.
+
+## 3. Pipelines
+
+![Bronze run history](images/pipeline_batch_run_history.png)
+**Bronze pipeline runs.** Five successful runs between Dec 25 and Dec 28, from 26 seconds
+(incremental) to 5 minutes (full refresh of 90 days of data).
+
+![Bronze graph](images/pipeline_bronze_graph.png)
+**Bronze graph.** Seven Auto Loader sources reading CSV files from the S3-backed landing volume,
+each feeding a streaming table.
+
+![Bronze overview](images/pipeline_bronze_overview.png)
+**Bronze pipeline page.** Seven tables, 3 to 5 seconds each, deployed by the `insurance-lakehouse`
+Asset Bundle to the dev target.
+
+![Silver graph](images/pipeline_silver_graph.png)
+**Silver graph.** Every Bronze table produces a validated Silver table and a quarantine table.
+
+![Silver overview](images/pipeline_silver_overview.png)
+**Silver pipeline page.** 14 tables: seven Silver and seven quarantine.
+
+![Gold graph](images/pipeline_gold_graph.png)
+**Gold graph.** SCD Type 2 dimensions built with AUTO CDC from Silver change records, the claim and
+premium facts, three KPI marts and the quality check table.
+
+![Gold overview](images/pipeline_gold_overview.png)
+**Gold pipeline page.** 19 tables and views in one declarative pipeline.
+
+![Streaming graph](images/pipeline_stream_graph.png)
+**Streaming graph.** Two Kinesis streams feed Bronze tables, then Silver events and quarantine, then
+the event fact, the 5-minute KPI table and the fraud alert view. The fraud alerts join to the batch
+`dim_policy` and `fact_claim` and recompute on each run.
+
+![Streaming overview](images/pipeline_stream_overview.png)
+**Streaming pipeline page.** Nine tables with output record counts (for example 464 raw claim
+events, 444 after validation and deduplication, 225 fraud alerts).
+
+## 4. Unity Catalog
+
+![Catalog tree](images/catalog_tree.png)
+**Catalog.** The `insurance_dev` catalog with the bronze, silver, gold, ops and ref schemas.
+
+![Bronze tables](images/catalog_bronze_tables.png)
+**Bronze tables.** Seven batch tables and two streaming tables.
+
+![Bronze flows](images/catalog_bronze_flows.png)
+**Bronze flows.** The ingestion flows behind each Bronze table.
+
+![Landing volume](images/catalog_bronze_volume.png)
+**Landing volume.** `landing_vol`, an external volume on the S3 landing bucket.
+
+![Silver tables](images/catalog_silver_tables.png)
+**Silver tables.** Validated and deduplicated entities, including the two event tables.
+
+![Silver flows](images/catalog_silver_flows.png)
+**Silver flows.** One flow per Silver table.
+
+![Gold tables](images/catalog_gold_tables.png)
+**Gold tables.** 19 objects: dimensions, SCD Type 2 history tables, facts, marts, and the masked
+customer view.
+
+![Gold flows](images/catalog_gold_flows.png)
+**Gold flows.** The AUTO CDC flows for the dimensions and claim state, and the streaming flows for
+the event fact and the 5-minute KPIs.
+
+![Fact claim](images/catalog_fact_claim_overview.png)
+**`gold.fact_claim`.** Columns, description and the tabs for permissions, lineage and quality.
+
+![Fact claim lineage](images/catalog_fact_claim_lineage.png)
+**`gold.fact_claim` lineage.** Upstream: `claim_state`, `dim_policy`, `fact_claim_payment`.
+Downstream: the three KPI marts and the quality check table.
+
+## 5. Cloud integration
+
+![External locations](images/uc_external_locations.png)
+**External locations.** `ins_lake_landing` and `ins_lake_uc`, each backed by an S3 bucket.
+
+![Credentials](images/uc_credentials.png)
+**Credentials.** Two storage credentials (IAM roles created by the Databricks automated setup) and
+the `kinesis_reader` service credential.
+
+![S3 buckets](images/aws_s3_buckets.png)
+**AWS S3.** The two project buckets created with Terraform. Other buckets in the account are masked.
