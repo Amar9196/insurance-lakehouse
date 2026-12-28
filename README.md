@@ -1,54 +1,151 @@
 # Insurance Lakehouse Platform
 
-Personal auto insurance lakehouse on Databricks and AWS with batch and streaming pipelines.
+A personal auto insurance lakehouse on **Databricks and AWS**, with a batch pipeline and a streaming
+pipeline that share one governed data model.
 
-- Design: [docs/DESIGN.md](docs/DESIGN.md)
-- Batch: `batch/` (Auto Loader, Bronze/Silver/Gold, SCD Type 2, KPI marts)
-- Streaming: `streaming/` (Kinesis, Structured Streaming, fraud rules)
-- Infrastructure: `infra/terraform/` (S3, Kinesis, IAM, Budgets)
-- Deployment: `databricks.yml` (Databricks Asset Bundle)
+![CI](https://github.com/Amar9196/insurance-lakehouse/actions/workflows/ci.yml/badge.svg)
 
-## Getting started
+| | |
+|---|---|
+| **Platform** | Databricks (serverless, Unity Catalog, Lakeflow Declarative Pipelines, Lakeflow Jobs, AI/BI) |
+| **AWS** | S3, Kinesis Data Streams, IAM, AWS Budgets |
+| **Languages** | Python (PySpark), SQL |
+| **Infrastructure as code** | Terraform (AWS), Databricks Asset Bundles |
+| **CI/CD** | GitHub Actions |
+
+## Architecture
+
+```mermaid
+flowchart LR
+    subgraph SRC["Sources"]
+        A1["Synthetic batch files<br/>(Faker generator)"]
+        A2["Event producer<br/>claims + telematics"]
+    end
+    subgraph AWS["AWS (us-east-1)"]
+        B1[("S3 landing")]
+        B2["Kinesis Data Streams"]
+    end
+    subgraph DBX["Databricks + Unity Catalog"]
+        C1["Auto Loader"]
+        C2["Structured Streaming"]
+        C3[("Bronze")]
+        C4[("Silver<br/>+ quarantine")]
+        C5[("Gold<br/>SCD2 dims, facts, marts, fraud alerts")]
+        C6["AI/BI dashboard"]
+    end
+    A1 --> B1 --> C1 --> C3
+    A2 --> B2 --> C2 --> C3
+    C3 --> C4 --> C5 --> C6
+```
+
+More diagrams (batch flow, streaming flow, data model, CI/CD): [docs/DESIGN.md](docs/DESIGN.md).
+
+## What it does
+
+**Batch pipeline**
+- Auto Loader ingests daily CSV files from an S3-backed Unity Catalog volume into Bronze, keeping every column as a string and capturing schema drift in a rescued data column.
+- Silver types the columns, applies quality rules, deduplicates, and sends failing rows to quarantine tables with the names of the rules they failed.
+- Gold holds SCD Type 2 customer and policy dimensions (AUTO CDC), claim and premium facts, and KPI marts for loss ratio, claim frequency and claim severity.
+- A Lakeflow Job runs Bronze, Silver, Gold and a data quality gate. The gate stops the run if any ERROR-level check fails.
+
+**Streaming pipeline**
+- Claim lifecycle and telematics events flow through Kinesis into Bronze, then Silver (schema enforcement, 10-minute watermark, deduplication by `event_id`, quarantine for malformed events).
+- Gold has an append-only claim event fact, 5-minute window KPIs, and fraud alerts: repeated first notice of loss within 24 hours, claims far above the coverage average from batch history, and telematics anomalies.
+
+**Governance**
+- Unity Catalog with `data_engineer` and `analyst` groups. Analysts read Gold only, and read customers through a masked view that hides names, address, email, date of birth and zip. See [docs/GOVERNANCE.md](docs/GOVERNANCE.md).
+
+## Results on the sample run
+
+Batch: 90 days, about 10,800 customer records, 10,500 policy records and 317 claims.
+
+| Check | Result |
+|---|---|
+| Bronze to Silver reconciliation | Rows = Silver + quarantine + removed duplicates |
+| SCD2 continuity (customer, policy) | Pass |
+| One current version per customer and policy | Pass |
+| Loss ratio, Jan to Mar | 0.64, 0.68, 0.59 |
+| Claims with a missing policy link (WARN) | 1 of 162, caused by a quarantined policy |
+
+Streaming: about 12,000 events in a 10 minute run. Silver removed duplicates and quarantined malformed events. Gold produced 179 fraud alerts across three rules.
+
+## Repository layout
+
+```
+├── batch/pipelines/        Bronze, Silver, Gold pipeline sources
+├── batch/jobs/             Data quality gate
+├── streaming/pipelines/    Streaming Bronze, Silver, Gold
+├── streaming/producer/     Kinesis event producer
+├── src/insurance_lakehouse/ Shared Python package (config, data and event generators)
+├── data/generator/         Batch data generator and upload script
+├── dashboards/             AI/BI dashboard definition and generator
+├── governance/             PII masking and grants
+├── infra/terraform/        AWS infrastructure
+├── resources/              Databricks Asset Bundle resources
+├── setup/                  Unity Catalog setup SQL
+├── docs/                   Design, AWS setup, governance
+└── .github/workflows/      CI and deploy
+```
+
+## Run it
+
+Requirements: Python 3.10+, Terraform, AWS CLI, Databricks CLI, a Databricks workspace with Unity Catalog, and an AWS account.
 
 ```bash
+# 1. Python environment and tests
 python -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"
 ruff check . && pytest
-```
 
-Generate synthetic batch data:
+# 2. AWS: buckets and budget (see docs/AWS_SETUP.md for the Databricks external location step)
+cd infra/terraform && cp example.tfvars terraform.tfvars   # edit values
+terraform init && terraform apply && cd ../..
 
-```bash
-python data/generator/generate.py --out data/generated --days 30 --customers 5000
-```
-
-AWS infrastructure:
-
-```bash
-cd infra/terraform
-cp example.tfvars terraform.tfvars   # fill in values
-terraform init && terraform plan
-```
-
-Load data into Databricks (after running `setup/01_unity_catalog.sql`):
-
-```bash
+# 3. Databricks
+databricks auth login --host https://<your-workspace>.cloud.databricks.com
+#    run setup/01_unity_catalog.sql in the SQL editor
+python data/generator/generate.py --out data/generated --days 90 --customers 5000
 data/generator/upload_to_volume.sh data/generated insurance_dev
-```
-
-Run the batch job (Bronze, Silver, Gold, quality gate):
-
-```bash
 databricks bundle deploy -t dev
 databricks bundle run batch_job -t dev
+
+# 4. Governance (after creating account groups data_engineer and analyst)
+#    run governance/01_pii_masking.sql and governance/02_grants.sql
 ```
 
-The bundle also deploys the KPI dashboard (`dashboards/insurance_kpis.lvdash.json`).
-
-Databricks bundle:
+Streaming demo (Kinesis costs about $0.72 per day while it exists):
 
 ```bash
-databricks auth login --host https://<your-workspace>.cloud.databricks.com
-databricks bundle validate -t dev
-databricks bundle deploy -t dev
+cd infra/terraform && terraform apply -var enable_kinesis=true   # then create the service credential, see docs/AWS_SETUP.md
+python streaming/producer/producer.py --sink kinesis --ticks 600
+databricks bundle run stream_pipeline -t dev
 ```
+
+## Design decisions
+
+| Decision | Reason |
+|---|---|
+| Medallion layers with a quarantine path | Raw data stays replayable. Bad rows are visible, not silently dropped. |
+| AUTO CDC for SCD Type 2 | History is built declaratively from change records and handles out-of-order data. |
+| Auto Loader with string-only Bronze | A source type change cannot lose records. Typing happens in Silver. |
+| Severity on quality checks | The job stops on real defects. Known data issues are reported without blocking. |
+| Fraud rules as materialized views | Deterministic and duplicate-free. Alerts update at each pipeline run, not per event. |
+| Masked view for PII | Pipeline-managed tables cannot carry column masks. The base table is not granted to analysts. |
+| Databricks automated external location setup | Least-privilege IAM role created by Databricks, no hand-edited trust policy. |
+| Kinesis behind a Terraform switch | Provisioned shards cost money while idle, so streams exist only while needed. |
+
+## Limitations
+
+- Data is synthetic. The generator uses fixed distributions, not a real insurer's data.
+- Fraud alerts refresh on each pipeline run. Per-event alerting would need a stateful streaming job.
+- Window KPIs exclude events later than the 10 minute watermark. Those events remain in the event fact.
+- The dashboard and pipelines target a development bundle target only.
+
+## Teardown
+
+```bash
+cd infra/terraform && terraform destroy
+databricks bundle destroy -t dev
+```
+Then delete the external locations and storage credentials in Catalog Explorer, remove the IAM roles
+Databricks created, and cancel the Databricks plan.
