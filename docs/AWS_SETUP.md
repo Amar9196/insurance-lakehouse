@@ -29,7 +29,13 @@ Repeat for the landing bucket, or reuse the credential.
 ```sql
 SHOW EXTERNAL LOCATIONS;
 ```
-Then create an external volume on the landing bucket and re-point the pipelines to it.
+Then create the landing volume on S3 (see `setup/01_unity_catalog.sql`):
+```sql
+CREATE EXTERNAL VOLUME insurance_dev.bronze.landing_vol
+  LOCATION 's3://<landing-bucket>/landing';
+```
+The pipelines read `/Volumes/insurance_dev/bronze/landing_vol`, so no code change is needed.
+Upload data with `data/generator/upload_to_volume.sh`, then full-refresh the pipelines once.
 
 ## 5. Teardown
 ```bash
