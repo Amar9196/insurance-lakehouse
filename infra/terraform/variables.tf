@@ -22,3 +22,15 @@ variable "enable_kinesis" {
   type        = bool
   default     = false
 }
+
+variable "unity_catalog_master_role_arn" {
+  description = "Databricks Unity Catalog master role that assumes the Kinesis access role (static value from the Databricks docs)."
+  type        = string
+  default     = "arn:aws:iam::414351767826:role/unity-catalog-prod-UCMasterRole-14S5ZJVKOTYTL"
+}
+
+variable "kinesis_role_external_id" {
+  description = "External ID of the Databricks service credential. Use 0000 until the credential exists."
+  type        = string
+  default     = "0000"
+}

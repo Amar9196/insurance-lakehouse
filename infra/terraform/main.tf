@@ -89,3 +89,80 @@ resource "aws_budgets_budget" "monthly" {
     subscriber_email_addresses = [var.budget_email]
   }
 }
+
+# ---------- IAM role for Databricks to read Kinesis (Unity Catalog service credential) ----------
+# Created only while Kinesis is enabled. Two-step setup, as for storage credentials:
+#   1. apply with kinesis_role_external_id = "0000"
+#   2. create the service credential in Databricks with this role's ARN, copy its external ID,
+#      set kinesis_role_external_id and apply again.
+data "aws_caller_identity" "current" {}
+
+locals {
+  kinesis_role_name = "databricks-kinesis-access"
+  kinesis_role_arn  = "arn:aws:iam::${data.aws_caller_identity.current.account_id}:role/${local.kinesis_role_name}"
+}
+
+data "aws_iam_policy_document" "kinesis_trust" {
+  count = var.enable_kinesis ? 1 : 0
+
+  statement {
+    actions = ["sts:AssumeRole"]
+    principals {
+      type        = "AWS"
+      identifiers = [var.unity_catalog_master_role_arn]
+    }
+    condition {
+      test     = "StringEquals"
+      variable = "sts:ExternalId"
+      values   = [var.kinesis_role_external_id]
+    }
+  }
+
+  # Unity Catalog requires the role to be able to assume itself.
+  statement {
+    actions = ["sts:AssumeRole"]
+    principals {
+      type        = "AWS"
+      identifiers = ["arn:aws:iam::${data.aws_caller_identity.current.account_id}:root"]
+    }
+    condition {
+      test     = "ArnEquals"
+      variable = "aws:PrincipalArn"
+      values   = [local.kinesis_role_arn]
+    }
+  }
+}
+
+resource "aws_iam_role" "kinesis_access" {
+  count              = var.enable_kinesis ? 1 : 0
+  name               = local.kinesis_role_name
+  assume_role_policy = data.aws_iam_policy_document.kinesis_trust[0].json
+}
+
+data "aws_iam_policy_document" "kinesis_access" {
+  count = var.enable_kinesis ? 1 : 0
+
+  statement {
+    actions = [
+      "kinesis:DescribeStream",
+      "kinesis:DescribeStreamSummary",
+      "kinesis:GetRecords",
+      "kinesis:GetShardIterator",
+      "kinesis:ListShards",
+      "kinesis:ListStreams",
+      "kinesis:SubscribeToShard",
+    ]
+    resources = [for s in aws_kinesis_stream.streams : s.arn]
+  }
+  statement {
+    actions   = ["sts:AssumeRole"]
+    resources = [local.kinesis_role_arn]
+  }
+}
+
+resource "aws_iam_role_policy" "kinesis_access" {
+  count  = var.enable_kinesis ? 1 : 0
+  name   = "kinesis-read"
+  role   = aws_iam_role.kinesis_access[0].id
+  policy = data.aws_iam_policy_document.kinesis_access[0].json
+}

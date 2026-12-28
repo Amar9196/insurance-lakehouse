@@ -9,3 +9,7 @@ output "lake_bucket" {
 output "kinesis_streams" {
   value = { for k, s in aws_kinesis_stream.streams : k => s.arn }
 }
+
+output "kinesis_role_arn" {
+  value = var.enable_kinesis ? aws_iam_role.kinesis_access[0].arn : null
+}
