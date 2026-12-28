@@ -59,6 +59,7 @@ class EventGenerator:
         duplicate_rate: float = 0.01,
         fraud_rate: float = 0.02,
         max_late_minutes: int = 30,
+        claim_prefix: str = "STR",
         settings: Settings | None = None,
     ):
         if not policies:
@@ -69,6 +70,7 @@ class EventGenerator:
         self.duplicate_rate = duplicate_rate
         self.fraud_rate = fraud_rate
         self.max_late_minutes = max_late_minutes
+        self.claim_prefix = claim_prefix
         self.settings = settings or Settings()
         self._claim_seq = 0
         self._open: dict[str, dict] = {}  # claim_id -> lifecycle state
@@ -104,7 +106,7 @@ class EventGenerator:
             self.rng.lognormvariate(0, 0.6) * ref.CLAIM_MEAN_AMOUNT[ctype] / 1.2 * amount_factor, 2
         )
         claim = {
-            "claim_id": f"STR{self._claim_seq:08d}",
+            "claim_id": f"{self.claim_prefix}{self._claim_seq:08d}",
             "policy_id": policy["policy_id"],
             "amount": amount,
             "stage": 0,

@@ -37,7 +37,8 @@ def main() -> None:
     p.add_argument("--tick-seconds", type=float, default=1.0)
     p.add_argument("--claims-per-tick", type=int, default=3)
     p.add_argument("--telematics-per-tick", type=int, default=10)
-    p.add_argument("--seed", type=int, default=7)
+    p.add_argument("--seed", type=int, default=None, help="random seed (default: time based)")
+    p.add_argument("--claim-prefix", default=None, help="claim id prefix, unique per run")
     a = p.parse_args()
 
     if a.sink == "kinesis":
@@ -49,7 +50,9 @@ def main() -> None:
     else:
         sink = StdoutSink()
 
-    gen = EventGenerator(load_policies(a.policies_dir), seed=a.seed)
+    prefix = a.claim_prefix or datetime.now(timezone.utc).strftime("S%m%d%H%M")
+    seed = a.seed if a.seed is not None else int(time.time())
+    gen = EventGenerator(load_policies(a.policies_dir), seed=seed, claim_prefix=prefix)
     sent = failed = 0
     for _ in range(a.ticks):
         events = gen.tick(datetime.now(timezone.utc), a.claims_per_tick, a.telematics_per_tick)

@@ -1,0 +1,15 @@
+resources:
+  jobs:
+    stream_job:
+      name: insurance-stream-${bundle.target}
+      max_concurrent_runs: 1
+      queue:
+        enabled: true
+      schedule:
+        quartz_cron_expression: "0 0/15 * * * ?"
+        timezone_id: UTC
+        pause_status: PAUSED
+      tasks:
+        - task_key: stream
+          pipeline_task:
+            pipeline_id: ${resources.pipelines.stream_pipeline.id}
