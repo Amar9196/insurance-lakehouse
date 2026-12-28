@@ -43,6 +43,8 @@ databricks bundle deploy -t dev
 databricks bundle run batch_job -t dev
 ```
 
+The bundle also deploys the KPI dashboard (`dashboards/insurance_kpis.lvdash.json`).
+
 Databricks bundle:
 
 ```bash
