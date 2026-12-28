@@ -8,16 +8,6 @@ variable "name_prefix" {
   type        = string
 }
 
-variable "databricks_account_id" {
-  description = "Databricks account ID, used as the external ID in the IAM trust policy"
-  type        = string
-}
-
-variable "unity_catalog_trust_principal" {
-  description = "AWS principal ARN that Databricks Unity Catalog assumes the role from. See Databricks docs for the current value."
-  type        = string
-}
-
 variable "budget_limit_usd" {
   type    = number
   default = 25
@@ -25,4 +15,10 @@ variable "budget_limit_usd" {
 
 variable "budget_email" {
   type = string
+}
+
+variable "enable_kinesis" {
+  description = "Create the Kinesis streams. Provisioned shards cost about $0.015 per shard-hour, so enable only while streaming."
+  type        = bool
+  default     = false
 }
