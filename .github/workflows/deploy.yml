@@ -8,7 +8,7 @@ on:
 jobs:
   deploy:
     runs-on: ubuntu-latest
-    if: ${{ vars.DATABRICKS_HOST != '' }}
+    if: ${{ vars.DATABRICKS_HOST != '' && vars.DATABRICKS_DEPLOY == 'true' }}
     environment: dev
     steps:
       - uses: actions/checkout@v4

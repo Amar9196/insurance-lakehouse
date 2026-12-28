@@ -1,0 +1,27 @@
+# CI for Databricks
+
+The `bundle` job in `ci.yml` validates the Databricks bundle on every pull request. The `deploy`
+workflow deploys the bundle to the dev target after a merge to `main`. Both skip until the
+repository has Databricks credentials.
+
+## One-time setup
+1. A workspace service principal `github-ci` with `CAN_USE` on the SQL warehouse and `USE CATALOG`
+   and `USE SCHEMA` on `insurance_dev`.
+2. An OAuth secret for it (shown once):
+   ```bash
+   databricks service-principal-secrets-proxy create <service-principal-id>
+   ```
+3. GitHub repository settings, **Settings > Secrets and variables > Actions**:
+   | Type | Name | Value |
+   |---|---|---|
+   | Variable | `DATABRICKS_HOST` | workspace URL, for example `https://dbc-xxxx.cloud.databricks.com` |
+   | Secret | `DATABRICKS_CLIENT_ID` | the service principal application ID |
+   | Secret | `DATABRICKS_CLIENT_SECRET` | the OAuth secret |
+   | Variable (optional) | `DATABRICKS_DEPLOY` | `true` to enable deploy on merge to `main` |
+
+## Notes
+- Validation needs only read access. Deployment creates its own copy of the pipelines, jobs and
+  dashboard under the service principal, named `[dev github-ci] ...`. Leave `DATABRICKS_DEPLOY`
+  unset to run validation only.
+- Deployment does not run any pipeline, so it costs nothing by itself.
+- Remove the variable and secrets when the workspace is deleted. The jobs then skip again.
