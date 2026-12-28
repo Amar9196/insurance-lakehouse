@@ -65,7 +65,7 @@
       "displayName": "Gold data quality checks",
       "queryLines": [
         "SELECT check_name, checked_rows, failed_rows, status, severity ",
-        "FROM insurance_dev.ops.dq_gold_checks ",
+        "FROM ops.dq_gold_checks ",
         "ORDER BY check_name"
       ]
     },
@@ -90,10 +90,10 @@
       "displayName": "Quarantined events",
       "queryLines": [
         "SELECT 'claim-events' AS stream, r AS failed_rule, count(*) AS events ",
-        "FROM insurance_dev.ops.quarantine_claim_events LATERAL VIEW explode(_failed_rules) t AS r GROUP BY r ",
+        "FROM ops.quarantine_claim_events LATERAL VIEW explode(_failed_rules) t AS r GROUP BY r ",
         "UNION ALL ",
         "SELECT 'telematics-events' AS stream, r AS failed_rule, count(*) AS events ",
-        "FROM insurance_dev.ops.quarantine_telematics_events LATERAL VIEW explode(_failed_rules) t AS r GROUP BY r"
+        "FROM ops.quarantine_telematics_events LATERAL VIEW explode(_failed_rules) t AS r GROUP BY r"
       ]
     },
     {
@@ -101,7 +101,7 @@
       "displayName": "Pipeline health (daily)",
       "queryLines": [
         "SELECT day, pipeline, updates, succeeded, failed, avg_duration_seconds ",
-        "FROM insurance_dev.ops.v_pipeline_health_daily"
+        "FROM ops.v_pipeline_health_daily"
       ],
       "columns": [
         {
@@ -116,7 +116,7 @@
       "displayName": "Job runs",
       "queryLines": [
         "SELECT job, run_id, started_at, duration_seconds, result_state ",
-        "FROM insurance_dev.ops.v_job_runs ORDER BY started_at DESC"
+        "FROM ops.v_job_runs ORDER BY started_at DESC"
       ]
     }
   ],

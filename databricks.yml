@@ -21,3 +21,6 @@ targets:
   dev:
     mode: development
     default: true
+  prod:
+    variables:
+      catalog: insurance_prod

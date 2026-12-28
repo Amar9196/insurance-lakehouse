@@ -15,3 +15,5 @@ __pycache__/
 data/generated/
 *.tfplan
 Screenshots/
+.agents/
+docs/images/Screenshot*

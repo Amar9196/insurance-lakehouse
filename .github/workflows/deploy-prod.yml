@@ -1,0 +1,29 @@
+name: Deploy (prod)
+
+# Manual only. Create a GitHub environment named "prod" with required reviewers so a person
+# approves each deployment. Enable by setting the repository variable DATABRICKS_DEPLOY_PROD=true.
+on:
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    if: ${{ vars.DATABRICKS_HOST != '' && vars.DATABRICKS_DEPLOY_PROD == 'true' }}
+    environment: prod
+    steps:
+      - uses: actions/checkout@v4
+      - uses: databricks/setup-cli@main
+      - run: databricks bundle validate -t prod
+        env:
+          DATABRICKS_HOST: ${{ vars.DATABRICKS_HOST }}
+          DATABRICKS_AUTH_TYPE: oauth-m2m
+          DATABRICKS_CLIENT_ID: ${{ secrets.DATABRICKS_CLIENT_ID }}
+          DATABRICKS_CLIENT_SECRET: ${{ secrets.DATABRICKS_CLIENT_SECRET }}
+          BUNDLE_VAR_alert_email: ${{ secrets.ALERT_EMAIL }}
+      - run: databricks bundle deploy -t prod
+        env:
+          DATABRICKS_HOST: ${{ vars.DATABRICKS_HOST }}
+          DATABRICKS_AUTH_TYPE: oauth-m2m
+          DATABRICKS_CLIENT_ID: ${{ secrets.DATABRICKS_CLIENT_ID }}
+          DATABRICKS_CLIENT_SECRET: ${{ secrets.DATABRICKS_CLIENT_SECRET }}
+          BUNDLE_VAR_alert_email: ${{ secrets.ALERT_EMAIL }}
