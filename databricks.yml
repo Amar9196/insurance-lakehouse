@@ -6,6 +6,9 @@ variables:
     description: Unity Catalog catalog name
     default: insurance_dev
 
+  alert_email:
+    description: Address for job failure emails. Set with BUNDLE_VAR_alert_email.
+    default: noreply@example.com
   warehouse_id:
     description: SQL warehouse used by SQL tasks
     lookup:

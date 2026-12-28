@@ -146,6 +146,49 @@ s_layout.append({"widget": {"name": "s-quarantine", "queries": q("ds_quar", [f("
     "frame": {"showTitle": True, "title": "Quarantined events by failed rule"}}},
   "position": pos(8, 11, 4, 7)})
 
+# ---------------- pipeline health page ----------------
+datasets += [
+  {"name": "ds_health", "displayName": "Pipeline health (daily)",
+   "queryLines": ["SELECT day, pipeline, updates, succeeded, failed, avg_duration_seconds ",
+                  "FROM insurance_dev.ops.v_pipeline_health_daily"],
+   "columns": [
+     {"displayName": "Update Success Rate", "description": "Succeeded updates divided by all updates",
+      "expression": "SUM(`succeeded`) * 1.0 / SUM(`updates`)"}]},
+  {"name": "ds_jobruns", "displayName": "Job runs",
+   "queryLines": ["SELECT job, run_id, started_at, duration_seconds, result_state ",
+                  "FROM insurance_dev.ops.v_job_runs ORDER BY started_at DESC"]},
+]
+h_layout = [{"widget": {"name": "h-header", "multilineTextboxSpec": {"lines": [
+  "## Pipeline Health\n", "\n",
+  "Pipeline updates and job runs from the Databricks system tables. Failed updates trigger an email through the job notification settings."]}},
+  "position": pos(0, 0, 12, 2)}]
+h_layout += [
+  dict(counter_raw("h-kpi-updates", "Pipeline updates", "ds_health", "sum(updates)", "SUM(`updates`)", PLAIN0), position=pos(0, 2, 3, 3)),
+  dict(counter_raw("h-kpi-failed", "Failed updates", "ds_health", "sum(failed)", "SUM(`failed`)", PLAIN0), position=pos(3, 2, 3, 3)),
+  dict(counter("h-kpi-rate", "Update success rate", "ds_health", "Update Success Rate", PCT), position=pos(6, 2, 3, 3)),
+  dict(counter_raw("h-kpi-dur", "Avg update duration (s)", "ds_health", "avg(avg_duration_seconds)", "AVG(`avg_duration_seconds`)", PLAIN0), position=pos(9, 2, 3, 3)),
+]
+h_layout.append({"widget": {"name": "h-updates-by-pipeline", "queries": q("ds_health", [f("pipeline", "`pipeline`"), f("sum(succeeded)", "SUM(`succeeded`)"), f("sum(failed)", "SUM(`failed`)")]),
+  "spec": {"version": 3, "widgetType": "bar",
+    "encodings": {"x": {"fieldName": "pipeline", "scale": {"type": "categorical"}, "displayName": "Pipeline"},
+                  "y": {"scale": {"type": "quantitative"}, "fields": [
+                      {"fieldName": "sum(succeeded)", "displayName": "Succeeded"},
+                      {"fieldName": "sum(failed)", "displayName": "Failed"}]}},
+    "frame": {"showTitle": True, "title": "Updates by pipeline"}}},
+  "position": pos(0, 5, 6, 6)})
+h_layout.append({"widget": {"name": "h-duration", "queries": q("ds_health", [f("pipeline", "`pipeline`"), f("avg(avg_duration_seconds)", "AVG(`avg_duration_seconds`)")]),
+  "spec": {"version": 3, "widgetType": "bar",
+    "encodings": {"x": {"fieldName": "pipeline", "scale": {"type": "categorical"}, "displayName": "Pipeline"},
+                  "y": {"fieldName": "avg(avg_duration_seconds)", "scale": {"type": "quantitative"}, "displayName": "Avg seconds"}},
+    "frame": {"showTitle": True, "title": "Average update duration (seconds)"}}},
+  "position": pos(6, 5, 6, 6)})
+run_cols = ["started_at", "job", "result_state", "duration_seconds", "run_id"]
+h_layout.append({"widget": {"name": "h-job-runs", "queries": q("ds_jobruns", [f(c, f"`{c}`") for c in run_cols], True),
+  "spec": {"version": 2, "widgetType": "table",
+    "encodings": {"columns": [{"fieldName": c, "displayName": c.replace("_", " ").title()} for c in run_cols]},
+    "frame": {"showTitle": True, "title": "Job runs"}}},
+  "position": pos(0, 11, 12, 6)})
+
 def filt(name, wtype, title, field, display, dsets):
     return {"widget": {"name": name,
       "queries": [{"name": f"{name}_{d}", "query": {"datasetName": d, "fields": [f(field, f"`{field}`")], "disaggregated": False}} for d in dsets],
@@ -160,6 +203,7 @@ dash = {"datasets": datasets,
   "pages": [
     {"name": "overview", "displayName": "Overview", "layout": layout, "pageType": "PAGE_TYPE_CANVAS", "layoutVersion": "GRID_V1"},
     {"name": "streaming", "displayName": "Streaming", "layout": s_layout, "pageType": "PAGE_TYPE_CANVAS", "layoutVersion": "GRID_V1"},
+    {"name": "health", "displayName": "Pipeline health", "layout": h_layout, "pageType": "PAGE_TYPE_CANVAS", "layoutVersion": "GRID_V1"},
     {"name": "filters", "displayName": "Filters", "layout": filters, "pageType": "PAGE_TYPE_GLOBAL_FILTERS", "layoutVersion": "GRID_V1"}],
   "uiSettings": {"theme": {
     "canvasBackgroundColor": {"light": "#FCFCFC", "dark": "#1F272D"},
