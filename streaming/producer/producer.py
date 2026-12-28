@@ -12,18 +12,18 @@ Examples:
 """
 
 import argparse
-import json
 import time
 from datetime import datetime, timezone
 from pathlib import Path
 
 from insurance_lakehouse.events import EventGenerator, FileSink, KinesisSink, load_policies
+from insurance_lakehouse.events.sinks import encode
 
 
 class StdoutSink:
     def send(self, events):
         for e in events:
-            print(e.stream, json.dumps(e.payload))
+            print(e.stream, encode(e.payload))
         return 0
 
 
@@ -38,6 +38,7 @@ def main() -> None:
     p.add_argument("--claims-per-tick", type=int, default=3)
     p.add_argument("--telematics-per-tick", type=int, default=10)
     p.add_argument("--seed", type=int, default=None, help="random seed (default: time based)")
+    p.add_argument("--malformed-rate", type=float, default=0.01)
     p.add_argument("--claim-prefix", default=None, help="claim id prefix, unique per run")
     a = p.parse_args()
 
@@ -52,7 +53,12 @@ def main() -> None:
 
     prefix = a.claim_prefix or datetime.now(timezone.utc).strftime("S%m%d%H%M")
     seed = a.seed if a.seed is not None else int(time.time())
-    gen = EventGenerator(load_policies(a.policies_dir), seed=seed, claim_prefix=prefix)
+    gen = EventGenerator(
+        load_policies(a.policies_dir),
+        seed=seed,
+        claim_prefix=prefix,
+        malformed_rate=a.malformed_rate,
+    )
     sent = failed = 0
     for _ in range(a.ticks):
         events = gen.tick(datetime.now(timezone.utc), a.claims_per_tick, a.telematics_per_tick)

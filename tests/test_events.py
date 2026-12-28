@@ -91,3 +91,24 @@ def test_file_sink_writes_json_lines(tmp_path):
     FileSink(tmp_path).send(ev)
     files = list((tmp_path / "claim-events").glob("*.json"))
     assert files and files[0].read_text().strip().startswith("{")
+
+
+def test_malformed_events_are_injected():
+    gen = EventGenerator(POLICIES, malformed_rate=1.0, late_rate=0, duplicate_rate=0, fraud_rate=0)
+    ev = gen.tick(T0, new_claims=20, telematics=20)
+    broken = 0
+    for e in ev:
+        p = e.payload
+        if "__raw__" in p or p.get("event_id") == "" or p.get("event_type") == "UNKNOWN":
+            broken += 1
+        elif p.get("amount", 1) < 0 or p.get("speed", 0) == 999 or p.get("vehicle_id", "x") == "":
+            broken += 1
+    assert broken == len(ev)
+
+
+def test_raw_payload_is_sent_unencoded(tmp_path):
+    from insurance_lakehouse.events.generator import Event
+
+    FileSink(tmp_path).send([Event("claim-events", "k", {"__raw__": "{not valid json"})])
+    text = next((tmp_path / "claim-events").glob("*.json")).read_text()
+    assert text.strip() == "{not valid json"
