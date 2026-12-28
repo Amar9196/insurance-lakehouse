@@ -75,7 +75,7 @@ Streaming: about 12,000 events in a 10 minute run. Silver removed duplicates and
 |---|---|
 | ![Dashboard overview](docs/images/dashboard_overview_kpis.png) | ![Streaming dashboard](docs/images/dashboard_streaming_kpis.png) |
 | ![Gold pipeline](docs/images/pipeline_gold_graph.png) | ![Streaming pipeline](docs/images/pipeline_stream_graph.png) |
-| ![Batch job](docs/images/job_batch_run_graph.png) | ![Lineage](docs/images/catalog_fact_claim_lineage.png) |
+| ![Batch job](docs/images/job_batch_run_graph.png) | ![Lineage](docs/images/catalog_fact_claim_lineage_graph.png) |
 
 More screenshots with explanations: [docs/PROJECT_GALLERY.md](docs/PROJECT_GALLERY.md).
 

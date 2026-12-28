@@ -115,6 +115,16 @@ the event fact and the 5-minute KPIs.
 **`gold.fact_claim` lineage.** Upstream: `claim_state`, `dim_policy`, `fact_claim_payment`.
 Downstream: the three KPI marts and the quality check table.
 
+![Fact claim lineage graph](images/catalog_fact_claim_lineage_graph.png)
+**`gold.fact_claim` lineage graph.** Column-level view. Upstream: `claim_state`, `dim_policy` and
+`fact_claim_payment`. Downstream: `mart_loss_ratio`, `mart_claim_severity`, `mart_claim_frequency`
+and the `ops.dq_gold_checks` table.
+
+![DQ checks lineage](images/catalog_dq_gold_checks_lineage.png)
+**`ops.dq_gold_checks` lineage and the `ops` schema.** The quality table is fed by Gold dimensions and
+facts and Silver tables, and it is read by the batch job and the dashboard. The tree shows the
+quarantine tables and the checkpoints volume.
+
 ## 5. Cloud integration
 
 ![External locations](images/uc_external_locations.png)
@@ -126,3 +136,9 @@ the `kinesis_reader` service credential.
 
 ![S3 buckets](images/aws_s3_buckets.png)
 **AWS S3.** The two project buckets created with Terraform. Other buckets in the account are masked.
+
+## 6. Source control
+
+![GitHub repository](images/github_repo.png)
+**GitHub repository.** Main branch with 44 commits, the CI workflows, and a successful `dev`
+deployment check. The work was merged through pull requests from feature branches.
