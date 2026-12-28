@@ -71,7 +71,7 @@ flowchart TD
 
 ## 3. Streaming Pipeline Flow
 
-The streaming pipeline processes claim and telematics events within minutes of arrival. Raw events are stored unchanged in Bronze. Silver parses them against a fixed schema, applies a 10-minute watermark to handle late events, and removes duplicates by `event_id`. Gold then does three things: appends events to `fact_claim_event`, computes 5-minute window KPIs, and evaluates fraud rules. The fraud rules compare incoming events with batch claim history, and results are written with an idempotent `foreachBatch` MERGE so retries do not create duplicate alerts.
+The streaming pipeline processes claim and telematics events within minutes of arrival. Raw events are stored unchanged in Bronze. Silver parses them against a fixed schema, applies a 10-minute watermark to handle late events, and removes duplicates by `event_id`. Gold then does three things: appends events to `fact_claim_event`, computes 5-minute window KPIs, and evaluates fraud rules. The fraud rules compare incoming events with batch claim history. They are materialized views that are recomputed on every pipeline update, so alerts are deterministic and never duplicated. The 5-minute KPI windows close once the watermark passes. Events later than the watermark are kept in `fact_claim_event` but not counted in the window table.
 
 ```mermaid
 flowchart TD
@@ -84,10 +84,9 @@ flowchart TD
     DD --> SI[("Silver stream")]
     SI --> F1["Append fact_claim_event"]
     SI --> F2["5-minute window KPIs"]
-    SI --> F3["Fraud rules<br/>(stateful)"]
+    SI --> F3["Fraud rules<br/>(materialized view)"]
     HIST[("Batch fact_claim<br/>history")] --> F3
-    F3 --> MG["foreachBatch MERGE"]
-    MG --> AL[("Fraud alerts")]
+    F3 --> AL[("Fraud alerts")]
     F1 --> G[("Gold")]
     F2 --> G
     AL --> G

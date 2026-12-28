@@ -1,0 +1,20 @@
+resources:
+  pipelines:
+    stream_pipeline:
+      name: insurance-stream-${bundle.target}
+      catalog: ${var.catalog}
+      schema: bronze
+      serverless: true
+      continuous: false
+      channel: CURRENT
+      configuration:
+        catalog_name: ${var.catalog}
+        kinesis_credential: kinesis_reader
+        aws_region: us-east-1
+      libraries:
+        - file:
+            path: ../streaming/pipelines/stream_bronze.py
+        - file:
+            path: ../streaming/pipelines/stream_silver.py
+        - file:
+            path: ../streaming/pipelines/stream_gold.py

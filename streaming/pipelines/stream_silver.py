@@ -1,0 +1,120 @@
+"""Streaming Silver: parsed, validated and deduplicated events.
+
+For each event stream:
+  * `<catalog>.silver.<name>`            events that pass all quality rules
+  * `<catalog>.ops.quarantine_<name>`    events that fail a rule, with the failed rule names
+
+Deduplication keeps one row per `event_id` within a 10 minute event-time watermark.
+"""
+
+import dlt
+from pyspark.sql import functions as F
+
+CATALOG = spark.conf.get("catalog_name")  # noqa: F821 (provided by the pipeline runtime)
+WATERMARK = "10 minutes"
+
+EVENTS = {
+    "claim_events": {
+        "schema": (
+            "event_id STRING, claim_id STRING, policy_id STRING, event_type STRING, "
+            "amount DOUBLE, event_ts STRING"
+        ),
+        "cols": {
+            "event_id": "trim(event_id)",
+            "claim_id": "trim(claim_id)",
+            "policy_id": "trim(policy_id)",
+            "event_type": "upper(trim(event_type))",
+            "amount": "try_cast(amount AS DECIMAL(12,2))",
+            "event_ts": "try_cast(event_ts AS TIMESTAMP)",
+        },
+        "rules": {
+            "event_id_present": "event_id IS NOT NULL AND event_id <> ''",
+            "claim_id_present": "claim_id IS NOT NULL AND claim_id <> ''",
+            "policy_id_present": "policy_id IS NOT NULL AND policy_id <> ''",
+            "event_type_valid": "event_type IN ('FNOL','UPDATED','APPROVED','REJECTED','PAID')",
+            "amount_positive": "amount > 0",
+            "event_ts_present": "event_ts IS NOT NULL",
+            "event_ts_not_future": (
+                "unix_timestamp(event_ts) <= unix_timestamp(current_timestamp()) + 86400"
+            ),
+        },
+    },
+    "telematics_events": {
+        "schema": (
+            "event_id STRING, policy_id STRING, vehicle_id STRING, speed DOUBLE, "
+            "hard_brake BOOLEAN, latitude DOUBLE, longitude DOUBLE, event_ts STRING"
+        ),
+        "cols": {
+            "event_id": "trim(event_id)",
+            "policy_id": "trim(policy_id)",
+            "vehicle_id": "trim(vehicle_id)",
+            "speed": "speed",
+            "hard_brake": "hard_brake",
+            "latitude": "latitude",
+            "longitude": "longitude",
+            "event_ts": "try_cast(event_ts AS TIMESTAMP)",
+        },
+        "rules": {
+            "event_id_present": "event_id IS NOT NULL AND event_id <> ''",
+            "policy_id_present": "policy_id IS NOT NULL AND policy_id <> ''",
+            "vehicle_id_present": "vehicle_id IS NOT NULL AND vehicle_id <> ''",
+            "speed_plausible": "speed BETWEEN 0 AND 250",
+            "location_valid": "latitude BETWEEN -90 AND 90 AND longitude BETWEEN -180 AND 180",
+            "event_ts_present": "event_ts IS NOT NULL",
+        },
+    },
+}
+
+KEPT = [
+    "stream", "shardId", "partitionKey", "sequenceNumber", "approximateArrivalTimestamp",
+    "_ingest_ts",
+]
+
+
+def _safe(expr: str) -> str:
+    return f"coalesce({expr}, false)"
+
+
+def _typed(name: str):
+    cfg = EVENTS[name]
+    parsed = (
+        spark.readStream.table(f"{CATALOG}.bronze.stream_{name}")  # noqa: F821
+        .withColumn("_e", F.from_json("payload", cfg["schema"]))
+        .select("payload", *KEPT, "_e.*")
+    )
+    cols = [F.expr(e).alias(c) for c, e in cfg["cols"].items()]
+    return (
+        parsed.select(*cols, "payload", *KEPT)
+        .withWatermark("event_ts", WATERMARK)
+        .dropDuplicatesWithinWatermark(["event_id"])
+    )
+
+
+def _define(name: str) -> None:
+    cfg = EVENTS[name]
+    rules = {n: _safe(e) for n, e in cfg["rules"].items()}
+
+    @dlt.table(
+        name=f"{CATALOG}.silver.{name}",
+        comment=f"Validated and deduplicated {name}.",
+        table_properties={"quality": "silver"},
+    )
+    @dlt.expect_all_or_drop(rules)
+    def _silver():
+        return _typed(name).drop("payload")
+
+    @dlt.table(
+        name=f"{CATALOG}.ops.quarantine_{name}",
+        comment=f"{name} that failed at least one silver quality rule.",
+        table_properties={"quality": "quarantine"},
+    )
+    def _quarantine():
+        failed = F.filter(
+            F.array(*[F.when(~F.expr(r), F.lit(n)) for n, r in rules.items()]),
+            lambda x: x.isNotNull(),
+        )
+        return _typed(name).withColumn("_failed_rules", failed).filter(F.size("_failed_rules") > 0)
+
+
+for _name in EVENTS:
+    _define(_name)
