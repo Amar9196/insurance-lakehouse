@@ -131,6 +131,16 @@ python streaming/producer/producer.py --sink kinesis --ticks 600
 databricks bundle run stream_pipeline -t dev
 ```
 
+## Monitoring
+
+`monitoring/01_health_views.sql` creates views over the Databricks system tables (`ops.v_pipeline_updates`,
+`ops.v_job_runs`, `ops.v_pipeline_health_daily`) and the dashboard has a Pipeline health page.
+Both jobs email on failure. The address comes from the `alert_email` bundle variable and is not stored in the repo:
+
+```bash
+BUNDLE_VAR_alert_email=you@example.com databricks bundle deploy -t dev
+```
+
 ## Design decisions
 
 | Decision | Reason |
