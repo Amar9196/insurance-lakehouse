@@ -68,6 +68,33 @@
         "FROM insurance_dev.ops.dq_gold_checks ",
         "ORDER BY check_name"
       ]
+    },
+    {
+      "name": "ds_rt",
+      "displayName": "Real-time claims (5 min)",
+      "queryLines": [
+        "SELECT window_start, claims_opened, amount_opened, claims_approved, claims_rejected, claims_paid ",
+        "FROM mart_realtime_claims_5min"
+      ]
+    },
+    {
+      "name": "ds_fraud",
+      "displayName": "Fraud alerts",
+      "queryLines": [
+        "SELECT alert_id, policy_id, claim_id, rule, severity, detail, event_ts ",
+        "FROM fraud_alerts"
+      ]
+    },
+    {
+      "name": "ds_quar",
+      "displayName": "Quarantined events",
+      "queryLines": [
+        "SELECT 'claim-events' AS stream, r AS failed_rule, count(*) AS events ",
+        "FROM insurance_dev.ops.quarantine_claim_events LATERAL VIEW explode(_failed_rules) t AS r GROUP BY r ",
+        "UNION ALL ",
+        "SELECT 'telematics-events' AS stream, r AS failed_rule, count(*) AS events ",
+        "FROM insurance_dev.ops.quarantine_telematics_events LATERAL VIEW explode(_failed_rules) t AS r GROUP BY r"
+      ]
     }
   ],
   "pages": [
@@ -695,6 +722,478 @@
             "y": 17,
             "width": 12,
             "height": 6
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1"
+    },
+    {
+      "name": "streaming",
+      "displayName": "Streaming",
+      "layout": [
+        {
+          "widget": {
+            "name": "s-header",
+            "multilineTextboxSpec": {
+              "lines": [
+                "## Streaming: Real-time Claims and Fraud Alerts\n",
+                "\n",
+                "Events arrive through Kinesis, are validated and deduplicated in Silver, and feed the 5-minute KPIs and fraud rules. Window counts exclude events later than the 10 minute watermark."
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 12,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "s-kpi-opened",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_rt",
+                  "fields": [
+                    {
+                      "name": "sum(claims_opened)",
+                      "expression": "SUM(`claims_opened`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "sum(claims_opened)",
+                  "displayName": "Claims opened",
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 0
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Claims opened"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "s-kpi-amount",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_rt",
+                  "fields": [
+                    {
+                      "name": "sum(amount_opened)",
+                      "expression": "SUM(`amount_opened`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "sum(amount_opened)",
+                  "displayName": "Amount opened",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 2
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Amount opened"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 2,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "s-kpi-alerts",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_fraud",
+                  "fields": [
+                    {
+                      "name": "count(alert_id)",
+                      "expression": "COUNT(`alert_id`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "count(alert_id)",
+                  "displayName": "Fraud alerts",
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 0
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Fraud alerts"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 2,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "s-kpi-quar",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_quar",
+                  "fields": [
+                    {
+                      "name": "sum(events)",
+                      "expression": "SUM(`events`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "sum(events)",
+                  "displayName": "Quarantined events",
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 0
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Quarantined events"
+              }
+            }
+          },
+          "position": {
+            "x": 9,
+            "y": 2,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "s-claims-trend",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_rt",
+                  "fields": [
+                    {
+                      "name": "window_start",
+                      "expression": "`window_start`"
+                    },
+                    {
+                      "name": "sum(claims_opened)",
+                      "expression": "SUM(`claims_opened`)"
+                    },
+                    {
+                      "name": "sum(claims_paid)",
+                      "expression": "SUM(`claims_paid`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "window_start",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "displayName": "Window"
+                },
+                "y": {
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "fields": [
+                    {
+                      "fieldName": "sum(claims_opened)",
+                      "displayName": "Opened"
+                    },
+                    {
+                      "fieldName": "sum(claims_paid)",
+                      "displayName": "Paid"
+                    }
+                  ]
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Claims per 5 minutes"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 5,
+            "width": 8,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "s-alerts-by-rule",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_fraud",
+                  "fields": [
+                    {
+                      "name": "rule",
+                      "expression": "`rule`"
+                    },
+                    {
+                      "name": "count(alert_id)",
+                      "expression": "COUNT(`alert_id`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "rule",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "displayName": "Rule"
+                },
+                "y": {
+                  "fieldName": "count(alert_id)",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "Alerts"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Fraud alerts by rule"
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 5,
+            "width": 4,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "s-alert-table",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_fraud",
+                  "fields": [
+                    {
+                      "name": "event_ts",
+                      "expression": "`event_ts`"
+                    },
+                    {
+                      "name": "policy_id",
+                      "expression": "`policy_id`"
+                    },
+                    {
+                      "name": "claim_id",
+                      "expression": "`claim_id`"
+                    },
+                    {
+                      "name": "rule",
+                      "expression": "`rule`"
+                    },
+                    {
+                      "name": "severity",
+                      "expression": "`severity`"
+                    },
+                    {
+                      "name": "detail",
+                      "expression": "`detail`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "event_ts",
+                    "displayName": "Event Ts"
+                  },
+                  {
+                    "fieldName": "policy_id",
+                    "displayName": "Policy Id"
+                  },
+                  {
+                    "fieldName": "claim_id",
+                    "displayName": "Claim Id"
+                  },
+                  {
+                    "fieldName": "rule",
+                    "displayName": "Rule"
+                  },
+                  {
+                    "fieldName": "severity",
+                    "displayName": "Severity"
+                  },
+                  {
+                    "fieldName": "detail",
+                    "displayName": "Detail"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Fraud alerts"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 11,
+            "width": 8,
+            "height": 7
+          }
+        },
+        {
+          "widget": {
+            "name": "s-quarantine",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_quar",
+                  "fields": [
+                    {
+                      "name": "failed_rule",
+                      "expression": "`failed_rule`"
+                    },
+                    {
+                      "name": "sum(events)",
+                      "expression": "SUM(`events`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "failed_rule",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "displayName": "Failed rule"
+                },
+                "y": {
+                  "fieldName": "sum(events)",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "Events"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Quarantined events by failed rule"
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 11,
+            "width": 4,
+            "height": 7
           }
         }
       ],

@@ -22,6 +22,7 @@ from pathlib import Path
 from insurance_lakehouse.config import Settings
 from insurance_lakehouse.generator import reference as ref
 
+RAW_KEY = "__raw__"  # payload that is sent as-is instead of JSON encoded
 CLAIM_STAGES = ["FNOL", "UPDATED", "DECISION", "PAID"]
 
 
@@ -59,6 +60,7 @@ class EventGenerator:
         duplicate_rate: float = 0.01,
         fraud_rate: float = 0.02,
         max_late_minutes: int = 30,
+        malformed_rate: float = 0.0,
         claim_prefix: str = "STR",
         settings: Settings | None = None,
     ):
@@ -71,6 +73,7 @@ class EventGenerator:
         self.fraud_rate = fraud_rate
         self.max_late_minutes = max_late_minutes
         self.claim_prefix = claim_prefix
+        self.malformed_rate = malformed_rate
         self.settings = settings or Settings()
         self._claim_seq = 0
         self._open: dict[str, dict] = {}  # claim_id -> lifecycle state
@@ -179,4 +182,23 @@ class EventGenerator:
 
         # Duplicates: the same event delivered twice (same event_id).
         events += [e for e in events if self.rng.random() < self.duplicate_rate]
-        return events
+        return [self._corrupt(e) if self.rng.random() < self.malformed_rate else e for e in events]
+
+    def _corrupt(self, event: Event) -> Event:
+        """Return a broken version of the event to exercise the Silver quality rules."""
+        p = dict(event.payload)
+        kind = self.rng.choice(["missing_id", "bad_type", "bad_value", "not_json"])
+        if kind == "not_json":
+            p = {RAW_KEY: "{not valid json"}
+        elif kind == "missing_id":
+            p["event_id"] = ""
+        elif event.stream == self.settings.claim_stream:
+            if kind == "bad_type":
+                p["event_type"] = "UNKNOWN"
+            else:
+                p["amount"] = -abs(p["amount"])
+        elif kind == "bad_type":
+            p["vehicle_id"] = ""
+        else:
+            p["speed"] = 999
+        return Event(event.stream, event.key, p)

@@ -7,7 +7,11 @@ from collections import defaultdict
 from datetime import datetime, timezone
 from pathlib import Path
 
-from insurance_lakehouse.events.generator import Event
+from insurance_lakehouse.events.generator import RAW_KEY, Event
+
+
+def encode(payload: dict) -> str:
+    return payload[RAW_KEY] if RAW_KEY in payload else json.dumps(payload)
 
 KINESIS_BATCH_LIMIT = 500
 
@@ -32,7 +36,7 @@ class KinesisSink:
 
     def _put(self, stream: str, chunk: list[Event], retry: bool) -> int:
         records = [
-            {"Data": json.dumps(e.payload).encode(), "PartitionKey": e.key} for e in chunk
+            {"Data": encode(e.payload).encode(), "PartitionKey": e.key} for e in chunk
         ]
         resp = self.client.put_records(StreamName=stream, Records=records)
         if not resp.get("FailedRecordCount"):
@@ -63,5 +67,5 @@ class FileSink:
             folder.mkdir(parents=True, exist_ok=True)
             with open(folder / f"batch-{stamp}-{self._n:06d}.json", "w") as f:
                 for e in items:
-                    f.write(json.dumps(e.payload) + "\n")
+                    f.write(encode(e.payload) + "\n")
         return 0
