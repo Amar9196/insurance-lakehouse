@@ -1,6 +1,6 @@
 # Project Gallery
 
-Screenshots from the running Databricks workspace and AWS account. Personal identifiers (email,
+Screenshots from the running Databricks workspace and AWS account. Unless a caption says otherwise they come from an earlier recorded run. Personal identifiers (email,
 AWS account ID, external ID, workspace ID) are masked.
 
 ## 1. Dashboard
@@ -11,8 +11,9 @@ Monthly loss ratio against a 65% target line, and loss ratio by region.
 
 ![Overview quality](images/dashboard_overview_quality.png)
 **Overview page, lower half.** Loss ratio by coverage, average claim amount by claim type, claims
-per 100 policy-months by region, and the 8 Gold data quality checks. Seven pass. The one warning
-(`fact_claim_policy_resolved`, 1 of 162 claims) is a claim whose policy was quarantined in Silver.
+per 100 policy-months by region, and the Gold data quality checks. This screenshot is from an earlier recorded run and shows the older 8-row
+table: seven pass and one warns. The current design has 20 checks (see section 7), so the screenshot does not show them
+all. The one warning in that run (`fact_claim_policy_resolved`, 1 of 162 claims) is a claim whose policy was quarantined in Silver.
 
 ![Streaming KPIs](images/dashboard_streaming_kpis.png)
 **Streaming page.** 1.57K claims opened, $8.25M claimed, 225 fraud alerts and 30 quarantined events.
@@ -146,3 +147,23 @@ the `kinesis_reader` service credential.
 ![GitHub repository](images/github_repo.png)
 **GitHub repository.** Main branch with 44 commits, the CI workflows, and a successful `dev`
 deployment check. The work was merged through pull requests from feature branches.
+
+## 7. Testing
+
+Text outline only. No test screenshots have been captured yet. They are taken after the final verification and acceptance runs, with the workspace host, emails and IDs masked, and they are not committed from `Screenshots/`.
+
+**Design (not a recorded result).** Three tiers: unit tests (pure Python and local Spark, no credentials), static infrastructure and configuration checks (Terraform `fmt` and `validate`, `bundle validate` for dev and prod), and a live acceptance suite on the `dev` workspace. The acceptance suite is manual only. It runs one `batch_job` and one `ml_job`, then checks job state, 12 Gold tables, the 20 Gold quality checks, ML metrics and predictions, and 11 dashboard queries. Streaming and prod are out of scope. Flowcharts are in [DESIGN.md](DESIGN.md) sections 7, 10 and 11, and commands are in [TESTING.md](TESTING.md).
+
+**Results.** Acceptance pass counts, duration and quality check counts: TBD, pending acceptance run 2. Acceptance cost per run: not measured. Unit figures last recorded in `docs/TESTING.md` (274 passed, 2 skipped, 99% over 691 statements) are to be re-verified.
+
+Screenshots to capture later:
+
+1. Terminal `pytest --cov --cov-report=term-missing` summary (unit and static tier: passed, skipped, coverage). TBD: pending final unit run.
+2. GitHub Actions `CI` run showing the `python`, `terraform` and `bundle` jobs.
+3. GitHub Actions `Acceptance` run summary (manual run on the `dev` environment, with the `-rs` skip reasons).
+4. GitHub Actions `Deploy (prod)` run or workflow page showing the `require-main` job and the `prod` environment approval (optional).
+5. Dashboard overview page with the quality table showing all 20 checks. This replaces `dashboard_overview_quality.png`, which shows the older 8-row table and appears in section 1 of this gallery.
+6. `ops.dq_gold_checks` query result (20 rows, with the WARN row).
+7. Batch job run with the `dq_gate` task for the run that the acceptance suite started.
+8. MLflow experiment run and the `ml.claim_severity_metrics` table (CV MAE, baseline MAE, `promoted`, champion alias). TBD: pending acceptance run 2.
+9. Unity Catalog model page showing the `champion` alias.

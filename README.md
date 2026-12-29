@@ -52,22 +52,41 @@ More diagrams (batch flow, streaming flow, data model, CI/CD): [docs/DESIGN.md](
 - Claim lifecycle and telematics events flow through Kinesis into Bronze, then Silver (schema enforcement, validation, then a 10-minute watermark and deduplication by `event_id`; malformed events and events more than 5 minutes in the future go to quarantine).
 - Gold has an append-only claim event fact, 5-minute window KPIs, and fraud alerts: repeated first notice of loss within 24 hours, claims far above the coverage average (the only rule that uses batch history), and telematics anomalies.
 
+**Testing**
+
+- Three tiers: unit tests that need no credentials (pure Python and local Spark), static infrastructure and configuration checks (Terraform `fmt` and `validate`, bundle validation), and a live acceptance suite that runs the batch and ML jobs on the `dev` workspace. The acceptance suite is manual and opt-in, and it covers neither streaming nor prod. See [Testing](#testing) and [docs/TESTING.md](docs/TESTING.md).
+- The Gold quality gate has 20 checks. Only one has WARN severity; a failing ERROR check stops the batch job.
+
 **Governance**
 - Unity Catalog with `data_engineer` and `analyst` groups. Analysts read Gold only, and read customers through a masked view that hides names, address, email, date of birth and zip. See [docs/GOVERNANCE.md](docs/GOVERNANCE.md).
 
 ## Results on the sample run
 
+The table below is an earlier recorded run, taken before the quality gate grew to its current 20 checks. It is not the result of the current design. The dashboard screenshot `dashboard_overview_quality.png` was captured in that run and shows the older 8-row quality table.
+
 Batch: 90 days, about 10,800 customer records, 10,500 policy records and 317 claims.
 
 | Check | Result |
 |---|---|
-| Volume and quarantine share | Key Gold tables are not empty; no entity has more than half of its validated rows in quarantine |
+| Volume and quarantine share | Design: key Gold tables are not empty; no entity has more than half of its validated rows in quarantine. Earlier recorded run: 8 checks, 7 pass, 1 WARN |
 | SCD2 continuity (customer, policy) | Pass |
 | One current version per customer and policy | Pass |
 | Loss ratio, Jan to Mar | 0.64, 0.68, 0.59 |
 | Claims with a missing policy link (WARN) | 1 of 162, caused by a quarantined policy |
 
-Streaming: about 12,000 events in a 10 minute run. Silver removed duplicates and quarantined malformed events. Gold produced 179 fraud alerts across three rules.
+Streaming: 12,344 events in a run of about 10 minutes. Silver removed duplicates and quarantined malformed events (30 quarantined). The streaming dashboard shows 1.57K claims opened, $8.25M claimed and 225 fraud alerts across three rules.
+
+### Test results
+
+These are not results of the earlier recorded run. Cells marked TBD are filled after the final verification and acceptance runs.
+
+| Tier | Result |
+|---|---|
+| Unit and static (default `pytest`) | Last local run recorded in `docs/TESTING.md`: 274 passed, 2 skipped (terraform), 99% coverage over 691 statements. To be re-verified. TBD: pending final unit run |
+| Acceptance tests collected, passed, failed, skipped | TBD: pending acceptance run 2 |
+| Acceptance duration | TBD: pending acceptance run 2 |
+| Quality checks in the final run (count, WARN count) | TBD: pending acceptance run 2 (`ops.dq_gold_checks`) |
+| Acceptance cost per run | Not measured |
 
 ## Screenshots
 
@@ -127,7 +146,7 @@ databricks bundle run batch_job -t dev
 #    run governance/01_pii_masking.sql and governance/02_grants.sql
 ```
 
-Test tiers, prerequisites and the live acceptance suite: [docs/TESTING.md](docs/TESTING.md).
+Test tiers, prerequisites and the live acceptance suite: [Testing](#testing) and [docs/TESTING.md](docs/TESTING.md).
 
 Streaming demo (Kinesis costs about $0.72 per day while it exists):
 
@@ -136,6 +155,16 @@ cd infra/terraform && terraform apply -var enable_kinesis=true   # then create t
 python streaming/producer/producer.py --sink kinesis --ticks 600
 databricks bundle run stream_pipeline -t dev
 ```
+
+## Testing
+
+| Tier | What it checks | Needs | Command |
+|---|---|---|---|
+| 1. Unit | Config, generator, events, CLI, features, modeling, promotion rule, SQL text, workflow and bundle YAML, dashboard builder. Pipeline files run unmodified against a fake `dlt` and local Spark (marker `spark`) | Python 3.10+, Java 17 for Spark tests | `ruff check . && pytest --cov --cov-report=term-missing` |
+| 2. Static infrastructure | `terraform fmt -check` and `validate` (skipped without the binary), variable checks. CI also runs `bundle validate` for dev and prod | none, or Terraform | included in `pytest`; CI jobs `terraform` and `bundle` |
+| 3. Live acceptance | Deploys the `dev` bundle, runs `batch_job` and `ml_job` once, asserts on job state, 12 Gold tables, the 20 quality checks, ML metrics and predictions, and 11 dashboard queries | Databricks `dev` workspace, AWS, Databricks CLI login | `pip install -e ".[acceptance]"` then `pytest tests/acceptance -m acceptance -rs` |
+
+Default `pytest` never runs tier 3 (`addopts = "-m 'not acceptance'"`). **The acceptance command deploys to the `dev` workspace and starts the batch and ML jobs, which spend Databricks credits. Per-run cost has not been measured.** It runs only when you ask for it: locally with the command above, or through the manual `Acceptance` GitHub workflow (`workflow_dispatch`, `dev` environment, needs the `DATABRICKS_ACCEPTANCE` variable). It refuses catalogs whose name does not end in `_dev`. Environment switches, prerequisites and the dry-run description are in [docs/TESTING.md](docs/TESTING.md); the flows are drawn in [docs/DESIGN.md](docs/DESIGN.md) sections 7, 10 and 11.
 
 ## Machine learning
 
@@ -187,6 +216,8 @@ BUNDLE_VAR_alert_email=you@example.com databricks bundle deploy -t dev
 - Fraud alerts refresh on each pipeline run. Per-event alerting would need a stateful streaming job.
 - Window KPIs exclude events later than the 10 minute watermark. Silver's deduplication may also drop events older than the watermark, so whether late events reach `fact_claim_event` has not been verified on a real run. See the reconciliation steps in [docs/TESTING.md](docs/TESTING.md).
 - `_rescued_data` is not inspected anywhere; schema drift is handled only by adding Bronze columns.
+- Acceptance tests run only against `dev` and cover the batch job, the ML job and the dashboard queries. Streaming and prod are outside acceptance scope and are future work. Only 6 of the 11 dashboard datasets must return rows.
+- Not unit tested: `streaming/pipelines/kinesis_probe.py`, the `train.py` and `score.py` orchestration, and engine behavior (watermark, `dropDuplicatesWithinWatermark`, Auto Loader, Kinesis source, AUTO CDC semantics). Coverage excludes the three files that cannot be imported without a workspace. No automated test checks masking behavior or live grants; one unit test only checks the text of `governance/02_grants.sql`. The full list is in [docs/TESTING.md](docs/TESTING.md).
 - The `prod` bundle target is configured but has no `run_as` or `permissions` yet and shares the dev account groups. See [docs/ENVIRONMENTS.md](docs/ENVIRONMENTS.md).
 - The streaming job is one triggered task every 15 minutes and is paused by default. The batch generator uses Faker only; `data/sample` is empty.
 

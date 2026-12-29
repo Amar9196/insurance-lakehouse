@@ -30,3 +30,9 @@ console and a per-environment group name in `scripts/apply_sql.py` (`render`); t
 2. Run `governance/01_pii_masking.sql`, then `governance/02_grants.sql` after `monitoring/01_health_views.sql` and the ML job, because grants on objects that do not exist yet are skipped.
 3. Review in Catalog Explorer: **Permissions** tab on each schema, and **Lineage** on
    `gold.fact_claim`.
+
+## Testing
+
+- Analyst grants are read-only on `ops.dq_gold_checks`, the `ops.v_*` views and `ml.claim_severity_metrics`. One unit test (`tests/test_sql_files.py`) checks the text of `governance/02_grants.sql`: it covers the dashboard objects and does not mention quarantine tables.
+- No automated test checks masking behavior or live grants. Masking and the analyst view of the dashboard are manual checks (`docs/ENVIRONMENTS.md`, item 6 under "Set up once").
+- The live acceptance suite runs as the CLI user or a service principal, not as an `analyst`, so it cannot show what an analyst sees.
