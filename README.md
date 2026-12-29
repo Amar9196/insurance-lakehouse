@@ -78,14 +78,14 @@ Streaming: 12,344 events in a run of about 10 minutes. Silver removed duplicates
 
 ### Test results
 
-These are not results of the earlier recorded run. Cells marked TBD are filled after the final verification and acceptance runs.
+These are not results of the earlier recorded batch run. Acceptance run 2 was recorded on 29 December; its pass counts come from the run log. Cells marked TBD still need a source that has not been read yet.
 
 | Tier | Result |
 |---|---|
-| Unit and static (default `pytest`) | Last local run recorded in `docs/TESTING.md`: 274 passed, 2 skipped (terraform), 99% coverage over 691 statements. To be re-verified. TBD: pending final unit run |
-| Acceptance tests collected, passed, failed, skipped | TBD: pending acceptance run 2 |
-| Acceptance duration | TBD: pending acceptance run 2 |
-| Quality checks in the final run (count, WARN count) | TBD: pending acceptance run 2 (`ops.dq_gold_checks`) |
+| Unit and static (default `pytest`) | 276 passed with 53 acceptance tests deselected, measured at commit f1f65a5 in the final-review plan (may change after that session's changes). Coverage of 99% over 691 statements is self-reported in `docs/TESTING.md` and not verified. TBD: measured coverage |
+| Acceptance tests collected, passed, failed, skipped | Run 2, recorded 29 December: 53 passed, 0 failed, 0 skipped |
+| Acceptance duration | 408.35 s (6 min 48 s), run 2 |
+| Quality checks in run 2 | The acceptance test that requires all 20 check names passed. The log prints one WARN-severity check failing: `fact_claim_policy_resolved` (1 row). TBD: full result table (read `ops.dq_gold_checks`) |
 | Acceptance cost per run | Not measured |
 
 ## Screenshots

@@ -135,7 +135,9 @@ Record what you find here and in the README limitations.
 
 The report only lists importable modules. `kinesis_probe.py`, `train.py` and `score.py` cannot be
 imported without a live workspace, so coverage never sees them and the total does not include them.
-Last local run (Java 17, pyspark): 99% over 691 statements, 274 passed, 2 skipped (terraform), 53 acceptance tests deselected.
+Last unit run: 276 passed with 53 acceptance tests deselected, measured at commit f1f65a5 in the final-review plan (may change after that session's changes).
+Last acceptance run (run 2, recorded 29 December): 53 passed, 0 failed, 0 skipped in 408.35 s (6 min 48 s). The log shows one WARN-severity check failing, `fact_claim_policy_resolved` (1 row).
+Coverage, self-reported and unverified: 99% over 691 statements (from an earlier local run with 274 passed, 2 skipped (terraform), Java 17, pyspark).
 
 Note on the manual workflow: `workflow_dispatch` can run from any branch with the `dev` environment's
 secrets. Configure required reviewers or a branch policy on the `dev` GitHub environment.
