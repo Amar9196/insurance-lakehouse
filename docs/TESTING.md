@@ -48,7 +48,7 @@ SDK objects and proves the marker exclusion with a `pytest --collect-only` subpr
    setup (`setup/01_unity_catalog.sql`), and generated data in the landing volume (README "Run it",
    steps 2 and 3):
    ```bash
-   python data/generator/generate.py --out data/generated --days 90 --customers 5000
+   python data/generator/generate.py --out data/generated --days 30 --customers 5000
    data/generator/upload_to_volume.sh data/generated insurance_dev
    ```
    The suite skips with a hint if `/Volumes/<catalog>/bronze/landing_vol` is empty.
@@ -68,9 +68,11 @@ SDK objects and proves the marker exclusion with a `pytest --collect-only` subpr
 | `ACCEPTANCE_CATALOG` | `insurance_dev` | Catalog to test. Passed to the bundle as `--var catalog=...`. |
 | `ACCEPTANCE_WAREHOUSE_ID` | lookup by name | SQL warehouse for assertions. |
 | `ACCEPTANCE_SKIP_DEPLOY` | unset | `1` reuses the already deployed dev bundle. |
-| `ACCEPTANCE_SKIP_RUN` | unset | `1` asserts on the latest finished job runs and current tables without starting jobs. The "new row" assertions skip. |
+| `ACCEPTANCE_SKIP_RUN` | unset | `1` asserts on the latest finished job runs and current tables without starting jobs. The "new row" assertions skip. The runs may be stale, so a result under this flag is not acceptance evidence. |
 | `ACCEPTANCE_DESTROY` | unset | `1` runs `databricks bundle destroy -t dev --auto-approve` at the end. |
 | `ACCEPTANCE_MIN/MAX_CUSTOMERS`, `_POLICIES`, `_CLAIMS` | `5000`/`5300`, `5000`/`5300`, `10`/`500` | Range for current `dim_customer`, current `dim_policy` and `fact_claim`. Defaults match `generate.py --days 30 --customers 5000`; change them if you generated a different volume. |
+| `ACCEPTANCE_REQUIRE_CREDENTIALS` | unset | `1` turns a failed login into a test failure instead of a skip. `acceptance.yml` sets it so a bad secret cannot produce a green run of skips. |
+| `ACCEPTANCE_ALLOWED_HOST` | unset | If set, the suite fails unless the SDK workspace host equals it. `acceptance.yml` sets it to `vars.DATABRICKS_HOST`. The host is always printed at the start (`-s` or a failure shows it). |
 | `ACCEPTANCE_ALLOW_NON_DEV` | unset | The suite refuses a catalog whose name does not end in `_dev`, because it deploys and overwrites tables. `1` overrides the guard. |
 ### Deploy or reuse
 The default deploys (`databricks bundle deploy -t dev`) at the start of the session, because the
@@ -82,10 +84,10 @@ The suite starts one batch job run and one ML job run per session and every test
 | File | Checks |
 | --- | --- |
 | `test_batch_job.py` | `batch_job` result is SUCCESS and tasks `bronze`, `silver`, `gold`, `dq_gate` are all SUCCESS. |
-| `test_gold_quality.py` | `ops.dq_gold_checks` has no row with `status = 'FAIL' AND severity = 'ERROR'` (the predicate of `batch/jobs/dq_gate.sql`); all 8 check names exist; WARN failures are printed, not failed. |
+| `test_gold_quality.py` | `ops.dq_gold_checks` has no row with `status = 'FAIL' AND severity = 'ERROR'` (the predicate of `batch/jobs/dq_gate.sql`); all 8 check names exist; WARN failures are printed, not failed (that test asserts nothing). |
 | `test_gold_tables.py` | 12 gold tables are non-empty; `dim_coverage` = 5; `dim_date` = 1826; current `dim_customer`, current `dim_policy` and `fact_claim` counts inside the generator ranges; current `dim_customer` equal to distinct `silver.customers`; `fact_claim` equals distinct `silver.claims`; `sum(mart_claim_severity.claim_count)` equals `count(fact_claim)`; quarantine share below 10% per entity (generator dirty rate is 1%). |
 | `test_ml_job.py` | `train` and `score` SUCCESS; `ml.claim_severity_metrics` grows by exactly 1; newest row has `model_cv_mae > 0`, `baseline_cv_mae > 0`, finite `improvement_pct`; `max(scored_at)` of `gold.claim_severity_predictions` is later than before the run; predictions count equals the `feature_sql` row count with unique `claim_id`; alias `champion` points at a version that has a row in the metrics table (it can stay on an older version when promotion rejects the new model). |
-| `test_dashboard_queries.py` | Each of the 11 dataset queries in `dashboards/insurance_kpis.lvdash.json` runs on the warehouse with catalog and schema `gold`, as in `resources/dashboard.yml`. Batch and ML datasets (`ds_loss`, `ds_freq`, `ds_sev`, `ds_dq`, `ds_pred`, `ds_metrics`) must return at least one row. `ds_health` and `ds_jobruns` only have to execute and may return zero rows (they skip when the monitoring views are missing). Streaming datasets skip when their tables are missing. |
+| `test_dashboard_queries.py` | Each of the 11 dataset queries in `dashboards/insurance_kpis.lvdash.json` runs on the warehouse with catalog and schema `gold`, as in `resources/dashboard.yml`. Batch and ML datasets (`ds_loss`, `ds_freq`, `ds_sev`, `ds_dq`, `ds_pred`, `ds_metrics`) must return at least one row. `ds_health` and `ds_jobruns` only have to execute and may return zero rows, because they read monitoring views and job history that can legitimately be empty (they skip when the monitoring views are missing). Streaming datasets skip when their tables are missing. |
 The stream job and pipeline are out of scope (they need Kinesis and cost about $0.72 per day).
 ### Dry-run explanation (what a run does, in order)
 1. Skip checks: tests are selected by `-m acceptance`; the SDK, the `databricks` CLI and a working
@@ -117,3 +119,6 @@ The `dev` workspace must already have landing data and the warehouse.
 The report only lists importable modules. `kinesis_probe.py`, `train.py` and `score.py` cannot be
 imported without a live workspace, so coverage never sees them and the total does not include them.
 Last local run (Java 17, pyspark): 99% over 641 statements, 207 passed, 2 skipped (terraform).
+
+Note on the manual workflow: `workflow_dispatch` can run from any branch with the `dev` environment's
+secrets. Configure required reviewers or a branch policy on the `dev` GitHub environment.

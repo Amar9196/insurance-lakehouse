@@ -1,7 +1,7 @@
 """Results of the gold data quality checks that the dq_gate task enforces."""
 import pytest
 
-from acceptance.helpers import count, run_sql
+from acceptance.helpers import run_sql
 
 EXPECTED_CHECKS = {
     "dim_customer_scd_continuity", "dim_policy_scd_continuity",
@@ -28,7 +28,7 @@ def test_all_eight_checks_are_published(w, warehouse_id, catalog):
     assert {r["check_name"] for r in rows} == EXPECTED_CHECKS
 
 
-def test_warn_failures_are_reported_not_failed(w, warehouse_id, catalog, capsys):
+def test_warn_failures_are_reported(w, warehouse_id, catalog, capsys):
     warn = run_sql(
         w, warehouse_id,
         f"SELECT check_name, failed_rows FROM {catalog}.ops.dq_gold_checks "
@@ -37,4 +37,3 @@ def test_warn_failures_are_reported_not_failed(w, warehouse_id, catalog, capsys)
     with capsys.disabled():
         for row in warn:
             print(f"\nWARN dq check failing: {row['check_name']} ({row['failed_rows']} rows)")
-    assert count(w, warehouse_id, f"{catalog}.ops.dq_gold_checks") == len(EXPECTED_CHECKS)

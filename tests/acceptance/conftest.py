@@ -33,6 +33,13 @@ def _flag(name: str) -> bool:
     return os.environ.get(name, "") in ("1", "true", "yes")
 
 
+def _skip_or_fail(message: str) -> None:
+    """Skip locally; fail when ACCEPTANCE_REQUIRE_CREDENTIALS=1 so CI cannot go green on skips."""
+    if _flag("ACCEPTANCE_REQUIRE_CREDENTIALS"):
+        pytest.fail(message, pytrace=False)
+    pytest.skip(message)
+
+
 @pytest.hookimpl(tryfirst=True)
 def pytest_collection_modifyitems(config, items):
     """Mark every test below tests/acceptance so the default `-m 'not acceptance'` drops them."""
@@ -51,9 +58,9 @@ def _credentials(request):
     try:
         import databricks.sdk  # noqa: F401
     except ImportError:
-        pytest.skip(SKIP_MESSAGE)
+        _skip_or_fail(SKIP_MESSAGE)
     if shutil.which("databricks") is None:
-        pytest.skip(SKIP_MESSAGE)
+        _skip_or_fail(SKIP_MESSAGE)
     try:
         from databricks.sdk import WorkspaceClient
 
