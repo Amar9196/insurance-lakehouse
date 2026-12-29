@@ -1,5 +1,7 @@
 from datetime import datetime, timedelta, timezone
 
+import pytest
+
 from insurance_lakehouse.events import EventGenerator, FileSink, KinesisSink
 
 POLICIES = [{"policy_id": f"POL{i:08d}", "vehicle_id": f"VEH{i:08d}"} for i in range(1, 51)]
@@ -56,13 +58,39 @@ def test_late_events_are_older():
         assert datetime.fromisoformat(e.payload["event_ts"]) < T0
 
 
-def test_fraud_burst_repeats_policy():
+def _fraud_tick(branch_roll):
+    """One tick with a fraud pattern forced; `branch_roll` < 0.5 picks the burst branch."""
     gen = EventGenerator(POLICIES, fraud_rate=1.0, late_rate=0, duplicate_rate=0)
+    real = gen.rng.random
+    forced = iter([0.0, branch_roll])  # first the fraud-rate check, then the branch choice
+
+    def roll():
+        value = next(forced, None)
+        return real() if value is None else value
+
+    gen.rng.random = roll
     events = gen.tick(T0, new_claims=0, telematics=0)
-    fnols = [e for e in events if e.payload["event_type"] == "FNOL"]
-    assert fnols  # a fraud pattern was emitted
-    policies = [e.payload["policy_id"] for e in fnols]
-    assert len(fnols) == 1 or len(set(policies)) == 1  # burst: same policy, or one large claim
+    return [e for e in events if e.payload["event_type"] == "FNOL"]
+
+
+def test_fraud_burst_emits_three_fnols_on_one_policy():
+    fnols = _fraud_tick(0.0)
+    assert len(fnols) == 3
+    assert len({e.payload["policy_id"] for e in fnols}) == 1
+    assert len({e.payload["claim_id"] for e in fnols}) == 3
+
+
+def test_fraud_large_claim_emits_one_fnol():
+    fnols = _fraud_tick(0.9)
+    assert len(fnols) == 1
+
+
+def test_large_claim_amount_factor_scales_the_amount():
+    def amount(factor):
+        gen = EventGenerator(POLICIES, seed=3, fraud_rate=0, late_rate=0, duplicate_rate=0)
+        return gen._new_claim(T0, {"policy_id": "P"}, amount_factor=factor).payload["amount"]
+
+    assert amount(6.0) == pytest.approx(amount(1.0) * 6, rel=1e-3)
 
 
 class FakeKinesis:

@@ -8,6 +8,7 @@ Usage:
 """
 
 import json
+import re
 import subprocess
 import sys
 import time
@@ -29,7 +30,7 @@ def render(sql: str, env: str) -> str:
 def statements(sql: str) -> list[str]:
     out = []
     for chunk in sql.split(";\n"):
-        lines = [ln for ln in chunk.strip().splitlines() if not ln.startswith("--")]
+        lines = [ln for ln in chunk.strip().splitlines() if not ln.lstrip().startswith("--")]
         if lines:
             out.append("\n".join(lines).rstrip(";"))
     return out
@@ -64,7 +65,11 @@ def run(statement: str, warehouse_id: str, max_wait: int = MAX_WAIT_SECONDS) -> 
 
 
 def main() -> None:
+    if len(sys.argv) < 4:
+        raise SystemExit(__doc__)
     env, warehouse_id, *files = sys.argv[1:]
+    if not re.fullmatch(r"[a-z][a-z0-9_]*", env):
+        raise SystemExit(f"invalid environment name {env!r}: use lowercase letters, digits, _")
     for path in files:
         stmts = statements(render(open(path).read(), env))
         for s in stmts:

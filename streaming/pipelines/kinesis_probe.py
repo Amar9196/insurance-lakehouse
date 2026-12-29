@@ -1,5 +1,8 @@
 """Connectivity test: read the claim stream from Kinesis with a Unity Catalog service credential
-and write what arrives to a Delta table. Run once to confirm the connector works on serverless."""
+and write what arrives to a Delta table. Run once to confirm the connector works on serverless.
+
+Dev only by design: the catalog, region, stream and credential names below are for the dev setup
+in docs/AWS_SETUP.md. Edit them before using the probe on another environment."""
 
 STREAM = "claim-events"
 CREDENTIAL = "kinesis_reader"

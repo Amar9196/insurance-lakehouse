@@ -23,8 +23,10 @@ model_name = f"{catalog}.ml.claim_severity"
 
 spark = SparkSession.builder.getOrCreate()
 mlflow.set_registry_uri("databricks-uc")
+# Resolve the alias once and load that version, so a promotion between the two calls cannot
+# make `model_version` disagree with the model that scored.
 version = MlflowClient().get_model_version_by_alias(model_name, "champion").version
-model = mlflow.pyfunc.load_model(f"models:/{model_name}@champion")
+model = mlflow.pyfunc.load_model(f"models:/{model_name}/{version}")
 
 df = spark.sql(feature_sql(catalog)).toPandas()
 pred = np.expm1(model.predict(df[FEATURE_COLUMNS]))

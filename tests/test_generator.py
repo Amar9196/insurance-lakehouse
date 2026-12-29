@@ -31,7 +31,8 @@ def test_deterministic(tmp_path):
     a, b = tmp_path / "a", tmp_path / "b"
     generate_batches(cfg(a))
     generate_batches(cfg(b))
-    assert read_all(a, "claims") == read_all(b, "claims")
+    for entity in ("agents", "customers", "vehicles", "policies", "claims", "claim_payments"):
+        assert read_all(a, entity) == read_all(b, entity), entity
 
 
 def test_referential_integrity_when_clean(tmp_path):
@@ -54,3 +55,48 @@ def test_dirty_rows_injected(tmp_path):
     generate_batches(cfg(tmp_path, dirty_rate=0.2))
     customers = read_all(tmp_path, "customers")
     assert any(r["email"] == "" or r["state"] == "ZZ" for r in customers)
+
+
+def _world(**kw):
+    from insurance_lakehouse.generator.batch import _World
+
+    return _World(cfg(Path("unused"), **kw))
+
+
+def _force_kind(world, kind):
+    world.rng.random = lambda: 0.0  # always dirty
+    world.rng.choice = lambda options: kind
+
+
+def test_dirty_replaces_the_selected_row_not_the_first_equal_row():
+    world = _world(dirty_rate=1.0)
+    kinds = iter(["duplicate", "null"])
+    world.rng.random = lambda: 0.0  # always dirty
+    world.rng.choice = lambda options: next(kinds)
+    row = {"customer_id": "C1", "email": "a@x.com"}
+    out = world.dirty("customers", [dict(row), dict(row)])
+    # [A, A] -> the first row is duplicated -> [A, A, A]; the second row is nulled in place.
+    assert [r["email"] for r in out] == ["a@x.com", "", "a@x.com"]
+
+
+def test_dirty_duplicate_appends_a_copy():
+    world = _world(dirty_rate=1.0)
+    _force_kind(world, "duplicate")
+    rows = [{"claim_id": "C1", "claim_amount": 5.0}]
+    out = world.dirty("claims", rows)
+    assert out == rows + rows and out[0] is not out[1]
+
+
+def test_dirty_invalid_values_per_entity():
+    cases = {
+        "customers": ({"state": "CA"}, "state", "ZZ"),
+        "claims": ({"claim_amount": 10.0}, "claim_amount", -10.0),
+        "policies": ({"annual_premium": 500.0}, "annual_premium", -1),
+        "vehicles": ({"year": 2020}, "year", 1850),
+        "claim_payments": ({"amount": 7.5}, "amount", -7.5),
+    }
+    for entity, (row, field, expected) in cases.items():
+        world = _world(dirty_rate=1.0)
+        _force_kind(world, "invalid")
+        out = world.dirty(entity, [row])
+        assert out == [{**row, field: expected}], entity

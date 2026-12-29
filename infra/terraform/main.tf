@@ -151,10 +151,18 @@ data "aws_iam_policy_document" "kinesis_access" {
       "kinesis:GetRecords",
       "kinesis:GetShardIterator",
       "kinesis:ListShards",
-      "kinesis:ListStreams",
-      "kinesis:SubscribeToShard",
     ]
     resources = [for s in aws_kinesis_stream.streams : s.arn]
+  }
+  # SubscribeToShard (enhanced fan-out) is authorized on consumer ARNs, not on the stream ARN.
+  statement {
+    actions   = ["kinesis:SubscribeToShard"]
+    resources = [for s in aws_kinesis_stream.streams : "${s.arn}/consumer/*"]
+  }
+  # ListStreams does not support resource-level permissions.
+  statement {
+    actions   = ["kinesis:ListStreams"]
+    resources = ["*"]
   }
   statement {
     actions   = ["sts:AssumeRole"]

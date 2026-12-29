@@ -11,8 +11,10 @@ from modeling import (  # noqa: E402
     build_pipeline,
     champion_estimator,
     cv_scores,
+    logged_params,
     metrics_row,
     predictions_frame,
+    require_training_rows,
     same_recipe,
 )
 from sklearn.dummy import DummyRegressor  # noqa: E402
@@ -120,3 +122,35 @@ def test_predictions_frame_columns_rounding_and_abs_error():
     assert out["predicted_amount"].tolist() == [1000.12, 300.0]
     assert out["abs_error"].tolist() == [0.12, 49.5]
     assert set(out["model_version"]) == {"3"}
+
+
+def test_require_training_rows_rejects_fewer_rows_than_folds():
+    with pytest.raises(ValueError, match="3 training rows is fewer than the 5"):
+        require_training_rows(3, 5)
+    with pytest.raises(ValueError):
+        require_training_rows(0, 5)
+    require_training_rows(5, 5)  # exactly one row per fold is accepted
+
+
+def test_logged_params_round_trip_to_the_same_recipe():
+    logged = logged_params(42)
+    assert logged["rows"] == 42
+    assert "random_state" not in logged  # champion_estimator rejects keys it does not know
+    # MLflow stores params as strings, so check the round trip the way train.py reads them back.
+    as_mlflow = {k: str(v) for k, v in logged.items()}
+    assert same_recipe(as_mlflow) is True
+    est = champion_estimator(as_mlflow).named_steps["model"]
+    assert (est.n_estimators, est.max_depth, est.learning_rate, est.random_state) == (
+        150, 2, 0.05, 7
+    )
+
+
+def test_score_loads_the_version_it_resolved_not_the_alias_again():
+    # score.py needs a live workspace, so check its source: resolving the alias a second time
+    # for load_model would let a promotion between the two calls mislabel model_version.
+    from pathlib import Path
+
+    source = (Path(__file__).resolve().parents[1] / "ml/claim_severity/score.py").read_text()
+    assert source.count("get_model_version_by_alias") == 1
+    assert "@champion" not in source
+    assert 'load_model(f"models:/{model_name}/{version}")' in source

@@ -12,7 +12,13 @@ TARGET = "claim_amount"
 
 
 def feature_sql(catalog: str) -> str:
-    """One row per claim with the attributes known when the claim is reported."""
+    """One row per claim that resolved to a policy, with its policy, vehicle, agent and customer.
+
+    The policy row is the version in force at the report date. The customer row is the current
+    one (`is_current`), so customer attributes can be newer than the claim. All joins are inner:
+    claims whose policy did not resolve (`policy_key IS NULL`) are not trained on and get no
+    row in `gold.claim_severity_predictions`.
+    """
     return f"""
     SELECT c.claim_id, c.status, c.claim_type, c.coverage_code, ag.region,
            cu.risk_tier, cu.marital_status,
