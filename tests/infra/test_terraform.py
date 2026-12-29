@@ -42,8 +42,15 @@ def test_required_variables_have_example_values():
 
 @needs_terraform
 def test_terraform_fmt_check():
+    # Check only files tracked in git, so a developer's local terraform.tfvars (gitignored)
+    # cannot fail the test.
+    tracked = subprocess.run(
+        ["git", "ls-files", "*.tf", "*.tfvars"], cwd=TF, capture_output=True, text=True,
+        check=True,
+    ).stdout.split()
+    assert tracked, "no tracked terraform files found"
     res = subprocess.run(
-        ["terraform", "fmt", "-check", "-recursive"], cwd=TF, capture_output=True, text=True
+        ["terraform", "fmt", "-check", *tracked], cwd=TF, capture_output=True, text=True
     )
     assert res.returncode == 0, res.stdout + res.stderr
 

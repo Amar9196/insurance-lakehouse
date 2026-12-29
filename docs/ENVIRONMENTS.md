@@ -47,7 +47,9 @@ These settings live in GitHub and Databricks, so no code change enforces them. C
    - Repository variable `DATABRICKS_DEPLOY_PROD=true` enables the job. The deploy job fails when
      `ALERT_EMAIL` is empty.
 2. **Prod service principal**: needs `CREATE` on the prod catalog and access to the prod resources.
-3. **`run_as` and `permissions`**: the `prod` target is `mode: production` with a shared `root_path`, but it
+3. **`run_as` and `permissions`**: the `prod` target is `mode: production` with a `root_path` under
+   `/Workspace/Users/<deploying user or service principal>/`, so only that principal can edit the
+   deployed code (a `/Workspace/Shared` path would be writable by every workspace user). It
    does not set `run_as` or `permissions`, because they name workspace principals. Add a `run_as` service
    principal and a `permissions` list for the prod target in `databricks.yml` before the first prod deploy.
 4. **Validate prod once**: `databricks bundle validate -t prod` has not been run against a real workspace
