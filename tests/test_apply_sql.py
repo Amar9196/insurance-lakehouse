@@ -122,3 +122,22 @@ def test_cli_failure_surfaces_stderr(monkeypatch):
     with pytest.raises(SystemExit) as exc:
         apply_sql.run("SELECT 1", "wh1")
     assert "bad token" in str(exc.value)
+
+
+def test_statements_drop_indented_comment_lines():
+    sql = "SELECT 1,\n    -- explain the next column\n    2 AS b;\n"
+    assert apply_sql.statements(sql) == ["SELECT 1,\n    2 AS b"]
+
+
+def test_main_prints_usage_when_arguments_are_missing(monkeypatch):
+    monkeypatch.setattr(sys, "argv", ["apply_sql.py", "prod"])
+    with pytest.raises(SystemExit) as exc:
+        apply_sql.main()
+    assert "Usage:" in str(exc.value)
+
+
+@pytest.mark.parametrize("env", ["Prod", "prod; DROP", "1prod", "pr-od", ""])
+def test_main_rejects_environment_names_that_are_not_identifiers(monkeypatch, env):
+    monkeypatch.setattr(sys, "argv", ["apply_sql.py", env, "wh1", "x.sql"])
+    with pytest.raises(SystemExit, match="invalid environment name"):
+        apply_sql.main()
