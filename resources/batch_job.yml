@@ -31,5 +31,7 @@ resources:
             - task_key: gold
           sql_task:
             warehouse_id: ${var.warehouse_id}
+            parameters:
+              catalog: ${var.catalog}
             file:
               path: ../batch/jobs/dq_gate.sql

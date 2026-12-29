@@ -45,7 +45,7 @@ datasets = [
    "columns": [{"displayName": "Avg Claim Amount", "description": "Total claim amount divided by claim count",
                 "expression": "SUM(`total_claim_amount`) / SUM(`claim_count`)"}]},
   {"name": "ds_dq", "displayName": "Gold data quality checks",
-   "queryLines": ["SELECT check_name, checked_rows, failed_rows, status, severity ", "FROM insurance_dev.ops.dq_gold_checks ", "ORDER BY check_name"]},
+   "queryLines": ["SELECT check_name, checked_rows, failed_rows, status, severity ", "FROM ops.dq_gold_checks ", "ORDER BY check_name"]},
 ]
 
 header = {"widget": {"name": "header", "multilineTextboxSpec": {"lines": [
@@ -97,10 +97,10 @@ datasets += [
   {"name": "ds_quar", "displayName": "Quarantined events",
    "queryLines": [
      "SELECT 'claim-events' AS stream, r AS failed_rule, count(*) AS events ",
-     "FROM insurance_dev.ops.quarantine_claim_events LATERAL VIEW explode(_failed_rules) t AS r GROUP BY r ",
+     "FROM ops.quarantine_claim_events LATERAL VIEW explode(_failed_rules) t AS r GROUP BY r ",
      "UNION ALL ",
      "SELECT 'telematics-events' AS stream, r AS failed_rule, count(*) AS events ",
-     "FROM insurance_dev.ops.quarantine_telematics_events LATERAL VIEW explode(_failed_rules) t AS r GROUP BY r"]},
+     "FROM ops.quarantine_telematics_events LATERAL VIEW explode(_failed_rules) t AS r GROUP BY r"]},
 ]
 
 def counter_raw(name, title, ds, expr_name, expr, fmt):
@@ -150,13 +150,13 @@ s_layout.append({"widget": {"name": "s-quarantine", "queries": q("ds_quar", [f("
 datasets += [
   {"name": "ds_health", "displayName": "Pipeline health (daily)",
    "queryLines": ["SELECT day, pipeline, updates, succeeded, failed, avg_duration_seconds ",
-                  "FROM insurance_dev.ops.v_pipeline_health_daily"],
+                  "FROM ops.v_pipeline_health_daily"],
    "columns": [
      {"displayName": "Update Success Rate", "description": "Succeeded updates divided by all updates",
       "expression": "SUM(`succeeded`) * 1.0 / SUM(`updates`)"}]},
   {"name": "ds_jobruns", "displayName": "Job runs",
    "queryLines": ["SELECT job, run_id, started_at, duration_seconds, result_state ",
-                  "FROM insurance_dev.ops.v_job_runs ORDER BY started_at DESC"]},
+                  "FROM ops.v_job_runs ORDER BY started_at DESC"]},
 ]
 h_layout = [{"widget": {"name": "h-header", "multilineTextboxSpec": {"lines": [
   "## Pipeline Health\n", "\n",

@@ -25,7 +25,7 @@ SELECT
   unix_timestamp(u.ended_at) - unix_timestamp(u.started_at) AS duration_seconds,
   coalesce(u.result_state, 'RUNNING') AS result_state
 FROM updates u JOIN names n USING (pipeline_id)
-WHERE n.pipeline_name LIKE '%insurance-%';
+WHERE n.pipeline_name LIKE '%insurance-%-dev';
 
 CREATE OR REPLACE VIEW insurance_dev.ops.v_job_runs AS
 WITH names AS (
@@ -50,7 +50,7 @@ SELECT
   unix_timestamp(r.ended_at) - unix_timestamp(r.started_at) AS duration_seconds,
   coalesce(r.result_state, 'RUNNING') AS result_state
 FROM runs r JOIN names n USING (job_id)
-WHERE n.job_name LIKE '%insurance-%';
+WHERE n.job_name LIKE '%insurance-%-dev';
 
 CREATE OR REPLACE VIEW insurance_dev.ops.v_pipeline_health_daily AS
 SELECT

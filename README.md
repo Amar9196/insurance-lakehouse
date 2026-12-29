@@ -131,6 +131,11 @@ python streaming/producer/producer.py --sink kinesis --ticks 600
 databricks bundle run stream_pipeline -t dev
 ```
 
+## Environments
+
+Two bundle targets, `dev` and `prod`, with separate catalogs and the same code. The prod deployment runs
+through a manually approved workflow. See [docs/ENVIRONMENTS.md](docs/ENVIRONMENTS.md).
+
 ## Monitoring
 
 `monitoring/01_health_views.sql` creates views over the Databricks system tables (`ops.v_pipeline_updates`,
