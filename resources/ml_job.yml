@@ -1,0 +1,35 @@
+resources:
+  jobs:
+    ml_job:
+      name: insurance-ml-severity-${bundle.target}
+      max_concurrent_runs: 1
+      email_notifications:
+        on_failure:
+          - ${var.alert_email}
+      environments:
+        - environment_key: ml
+          spec:
+            environment_version: "3"
+            dependencies:
+              - scikit-learn
+      tasks:
+        - task_key: train
+          environment_key: ml
+          spark_python_task:
+            python_file: ../ml/claim_severity/train.py
+            parameters:
+              - --catalog
+              - ${var.catalog}
+              - --code-dir
+              - ${workspace.file_path}/ml/claim_severity
+        - task_key: score
+          depends_on:
+            - task_key: train
+          environment_key: ml
+          spark_python_task:
+            python_file: ../ml/claim_severity/score.py
+            parameters:
+              - --catalog
+              - ${var.catalog}
+              - --code-dir
+              - ${workspace.file_path}/ml/claim_severity

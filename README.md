@@ -131,6 +131,20 @@ python streaming/producer/producer.py --sink kinesis --ticks 600
 databricks bundle run stream_pipeline -t dev
 ```
 
+## Machine learning
+
+`ml/claim_severity/` trains a gradient boosting model that predicts the amount of a claim from claim,
+policy, vehicle and customer attributes. The `insurance-ml-severity` job trains and scores in two tasks:
+
+1. `train`: reads features from Gold, compares the model with a mean-prediction baseline using 5-fold
+   cross-validation, logs the run to MLflow, registers the model in Unity Catalog
+   (`<catalog>.ml.claim_severity`) and moves the `champion` alias to the new version when it beats the baseline.
+2. `score`: loads the `champion` version and writes `gold.claim_severity_predictions`.
+
+On the sample data the model's cross-validated mean absolute error is $2,232 against $2,581 for the baseline
+(13.5% lower). Synthetic claim amounts depend mostly on claim type, so the gain is modest by design.
+The dashboard has a Claim severity model page.
+
 ## Environments
 
 Two bundle targets, `dev` and `prod`, with separate catalogs and the same code. The prod deployment runs
