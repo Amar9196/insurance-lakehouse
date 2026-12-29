@@ -3,6 +3,9 @@
 Screenshots from the running Databricks workspace and AWS account. Unless a caption says otherwise they come from an earlier recorded run. Personal identifiers (email,
 AWS account ID, external ID, workspace ID) are masked.
 
+The images were captured at different points in the project. Figures in a caption describe what
+that image shows, not the output of the current code.
+
 ## 1. Dashboard
 
 ![Overview KPIs](images/dashboard_overview_kpis.png)
@@ -11,9 +14,10 @@ Monthly loss ratio against a 65% target line, and loss ratio by region.
 
 ![Overview quality](images/dashboard_overview_quality.png)
 **Overview page, lower half.** Loss ratio by coverage, average claim amount by claim type, claims
-per 100 policy-months by region, and the Gold data quality checks. This screenshot is from an earlier recorded run and shows the older 8-row
-table: seven pass and one warns. The current design has 20 checks (see section 7), so the screenshot does not show them
-all. The one warning in that run (`fact_claim_policy_resolved`, 1 of 162 claims) is a claim whose policy was quarantined in Silver.
+per 100 policy-months by region, and the Gold data quality check table. The image shows 8 checks,
+7 passing and one warning (`fact_claim_policy_resolved`, 1 of 162 claims), a claim whose policy was
+quarantined in Silver. The pipeline now writes 20 checks, and claims with an unresolved policy are
+kept in the marts as `UNKNOWN`.
 
 ![Streaming KPIs](images/dashboard_streaming_kpis.png)
 **Streaming page.** 1.57K claims opened, $8.25M claimed, 225 fraud alerts and 30 quarantined events.

@@ -32,16 +32,20 @@ from modeling import (  # noqa: E402
     build_candidates,
     champion_estimator,
     cv_scores,
+    logged_params,
     metrics_row,
+    require_training_rows,
     same_recipe,
 )
 from promotion import is_alias_not_found, should_promote  # noqa: E402
 
 catalog = args.catalog
 model_name = f"{catalog}.ml.claim_severity"
+N_SPLITS = 5
 
 spark = SparkSession.builder.getOrCreate()
 df = spark.sql(feature_sql(catalog)).toPandas()
+require_training_rows(len(df), N_SPLITS)
 X, y_raw = df[FEATURE_COLUMNS], df[TARGET].to_numpy()
 y = np.log1p(y_raw)
 print(f"training rows: {len(df)}")
@@ -51,7 +55,7 @@ candidates = build_candidates()
 
 mlflow.set_registry_uri("databricks-uc")
 mlflow.set_experiment("/Shared/insurance-lakehouse-claim-severity")
-cv = KFold(n_splits=5, shuffle=True, random_state=7)
+cv = KFold(n_splits=N_SPLITS, shuffle=True, random_state=7)
 
 scores = cv_scores(candidates, X, y, y_raw, cv)
 improvement = scores["baseline_mean"]["cv_mae"] - scores["gradient_boosting"]["cv_mae"]
@@ -79,7 +83,8 @@ promote = should_promote(
     same_recipe=champion_same_recipe,
 )
 with mlflow.start_run(run_name="gradient_boosting") as run:
-    mlflow.log_params({"n_estimators": 150, "max_depth": 2, "learning_rate": 0.05, "rows": len(df)})
+    # Log the recipe that was fitted: champion_estimator rebuilds it from these params.
+    mlflow.log_params(logged_params(len(df)))
     for name, m in scores.items():
         mlflow.log_metrics({f"{name}_{k}": v for k, v in m.items()})
     mlflow.log_metric("cv_mae_improvement_vs_baseline", improvement)

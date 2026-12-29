@@ -46,7 +46,7 @@ More diagrams (batch flow, streaming flow, data model, CI/CD): [docs/DESIGN.md](
 - Auto Loader ingests daily CSV files from an S3-backed Unity Catalog volume into Bronze, keeping every column as a string. New source columns arrive as new Bronze columns; Silver ignores them because it selects fixed columns.
 - Silver types the columns, applies quality rules, deduplicates the rows that pass, and sends failing rows to quarantine tables with the names of the rules they failed.
 - Gold holds SCD Type 2 customer and policy dimensions (AUTO CDC), claim and premium facts, and KPI marts for loss ratio, claim frequency and claim severity.
-- A Lakeflow Job runs Bronze, Silver, Gold and a data quality gate. The gate stops the run if any ERROR-level check fails.
+- A Lakeflow Job runs Bronze, Silver, Gold and a data quality gate. The gate stops the run if any ERROR-level check fails or the checks table is empty.
 
 **Streaming pipeline**
 - Claim lifecycle and telematics events flow through Kinesis into Bronze, then Silver (schema enforcement, validation, then a 10-minute watermark and deduplication by `event_id`; malformed events and events more than 5 minutes in the future go to quarantine).
@@ -58,7 +58,7 @@ More diagrams (batch flow, streaming flow, data model, CI/CD): [docs/DESIGN.md](
 - The Gold quality gate has 20 checks. Only one has WARN severity; a failing ERROR check stops the batch job.
 
 **Governance**
-- Unity Catalog with `data_engineer` and `analyst` groups. Analysts read Gold only, and read customers through a masked view that hides names, address, email, date of birth and zip. See [docs/GOVERNANCE.md](docs/GOVERNANCE.md).
+- Unity Catalog with `data_engineer` and `analyst` groups. Analysts read the Gold tables the dashboard uses (plus the `ops` and `ml` tables it needs), and read customers through a masked view that hides names, address, email, date of birth and zip. See [docs/GOVERNANCE.md](docs/GOVERNANCE.md).
 
 ## Results on the sample run
 
@@ -66,15 +66,24 @@ The table below is an earlier recorded run, taken before the quality gate grew t
 
 Batch: 90 days, about 10,800 customer records, 10,500 policy records and 317 claims.
 
-| Check | Result |
-|---|---|
-| Volume and quarantine share | Design: key Gold tables are not empty; no entity has more than half of its validated rows in quarantine. Earlier recorded run: 8 checks, 7 pass, 1 WARN |
-| SCD2 continuity (customer, policy) | Pass |
-| One current version per customer and policy | Pass |
-| Loss ratio, Jan to Mar | 0.64, 0.68, 0.59 |
-| Claims with a missing policy link (WARN) | 1 of 162, caused by a quarantined policy |
+The Gold pipeline writes 20 checks to `ops.dq_gold_checks` on every run. The job stops if an ERROR check fails.
 
-Streaming: 12,344 events in a run of about 10 minutes. Silver removed duplicates and quarantined malformed events (30 quarantined). The streaming dashboard shows 1.57K claims opened, $8.25M claimed and 225 fraud alerts across three rules.
+| Checks | Count | Severity | Result on the sample run |
+|---|---|---|---|
+| SCD2 continuity (`dim_customer`, `dim_policy`) | 2 | ERROR | Pass |
+| One current version per customer and policy | 2 | ERROR | Pass |
+| Fact and dimension counts match Silver (`dim_customer_matches_silver`, `fact_claim_matches_silver`) | 2 | ERROR | Pass |
+| Payments link to a claim (`fact_claim_payment_has_claim`) | 1 | ERROR | Pass |
+| Key Gold tables are not empty (`*_not_empty`) | 5 | ERROR | Pass |
+| No entity has more than half of its validated rows in quarantine (`*_quarantine_share`) | 7 | ERROR | Pass |
+| Claim linked to a policy version (`fact_claim_policy_resolved`) | 1 | WARN | Fails when a claim's policy did not resolve; the job continues |
+
+Claims whose policy did not resolve (for example because the policy row was quarantined) stay in the
+marts under region and coverage `UNKNOWN`. In the first recorded run the WARN check reported 1 of 162
+claims. Loss ratio for Jan to Mar in that run: 0.64, 0.68, 0.59. These figures come from that run, not
+from the current code.
+
+Streaming: about 12,000 events in a 10 minute run. Silver removed duplicates and quarantined malformed events. Gold produced 179 fraud alerts across three rules. The gallery screenshots come from other runs and show different counts.
 
 ### Test results
 
@@ -82,7 +91,7 @@ These are not results of the earlier recorded batch run. Acceptance run 2 was re
 
 | Tier | Result |
 |---|---|
-| Unit and static (default `pytest`) | 276 passed with 53 acceptance tests deselected, measured at commit f1f65a5 in the final-review plan (may change after that session's changes). Coverage of 99% over 691 statements is self-reported in `docs/TESTING.md` and not verified. TBD: measured coverage |
+| Unit and static (default `pytest`) | Last local run: 292 passed, 0 skipped, 54 acceptance tests deselected; coverage 99% over 701 statements (self-reported in `docs/TESTING.md`, Java 17, terraform installed) |
 | Acceptance tests collected, passed, failed, skipped | Run 2, recorded 29 December: 53 passed, 0 failed, 0 skipped |
 | Acceptance duration | 408.35 s (6 min 48 s), run 2 |
 | Quality checks in run 2 | The acceptance test that requires all 20 check names passed. The log prints one WARN-severity check failing: `fact_claim_policy_resolved` (1 row). TBD: full result table (read `ops.dq_gold_checks`) |
@@ -169,14 +178,16 @@ Default `pytest` never runs tier 3 (`addopts = "-m 'not acceptance'"`). **The ac
 ## Machine learning
 
 `ml/claim_severity/` trains a gradient boosting model that predicts the amount of a claim from claim,
-policy, vehicle and customer attributes. The `insurance-ml-severity` job trains and scores in two tasks:
+policy, vehicle and customer attributes. The `insurance-ml-severity` job trains and scores in two tasks. Only claims whose policy resolved are
+used, because the feature query joins inner; claims with an unresolved policy get no prediction:
 
 1. `train`: reads features from Gold, compares the model with a baseline (the geometric mean of claim amounts, which is the mean on log scale)
    using 5-fold cross-validation, logs the run to MLflow and registers the model in Unity Catalog
    (`<catalog>.ml.claim_severity`). It moves the `champion` alias to the new version when the version beats the
    baseline and the current champion, both measured on the same folds with today's data (a champion with the
    same settings is refreshed on newer data). The metrics table records whether each run was promoted.
-2. `score`: loads the `champion` version and writes `gold.claim_severity_predictions`.
+   The job fails with a clear message when fewer than 5 claims are available.
+2. `score`: resolves the `champion` alias once, loads that version and writes `gold.claim_severity_predictions`. Claims are scored on data the model was trained on, so the predictions table is not an accuracy measure.
 
 On the sample data the model's cross-validated mean absolute error is $2,232 against $2,581 for the baseline
 (13.5% lower). Synthetic claim amounts depend mostly on claim type, so the gain is modest by design.
@@ -191,7 +202,7 @@ through a manually approved workflow. See [docs/ENVIRONMENTS.md](docs/ENVIRONMEN
 
 `monitoring/01_health_views.sql` creates views over the Databricks system tables (`ops.v_pipeline_updates`,
 `ops.v_job_runs`, `ops.v_pipeline_health_daily`) and the dashboard has a Pipeline health page.
-Both jobs email on failure. The address comes from the `alert_email` bundle variable and is not stored in the repo:
+The batch, streaming and ML jobs email on failure. The address comes from the `alert_email` bundle variable and is not stored in the repo:
 
 ```bash
 BUNDLE_VAR_alert_email=you@example.com databricks bundle deploy -t dev
@@ -225,7 +236,10 @@ BUNDLE_VAR_alert_email=you@example.com databricks bundle deploy -t dev
 
 ```bash
 cd infra/terraform && terraform destroy
-databricks bundle destroy -t dev      # and -t prod if it was deployed
+databricks bundle destroy -t dev
+databricks bundle destroy -t prod     # only if prod was deployed
 ```
-Then delete the external locations and storage credentials in Catalog Explorer, remove the IAM roles
+`terraform destroy` removes only the AWS resources in this repo (the S3 buckets must be empty or
+you must empty them first, because versioning is on). Bundle destroy removes jobs, pipelines and the
+dashboard, not the catalog tables. Then delete the external locations and storage credentials in Catalog Explorer, remove the IAM roles
 Databricks created, and cancel the Databricks plan.
