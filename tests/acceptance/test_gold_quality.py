@@ -34,12 +34,23 @@ def test_all_twenty_checks_are_published(w, warehouse_id, catalog):
     assert {r["check_name"] for r in rows} == EXPECTED_CHECKS
 
 
+def test_only_the_policy_link_check_is_warn_severity(w, warehouse_id, catalog):
+    rows = run_sql(
+        w, warehouse_id, f"SELECT check_name, severity FROM {catalog}.ops.dq_gold_checks"
+    )
+    warn_checks = {r["check_name"] for r in rows if r["severity"] == "WARN"}
+    assert warn_checks == {"fact_claim_policy_resolved"}
+
+
 def test_warn_failures_are_reported(w, warehouse_id, catalog, capsys):
+    # Informational: prints WARN-severity checks that fail, and asserts only that they are the
+    # known one. A failing WARN check does not fail the batch job.
     warn = run_sql(
         w, warehouse_id,
         f"SELECT check_name, failed_rows FROM {catalog}.ops.dq_gold_checks "
         "WHERE status = 'FAIL' AND severity = 'WARN'",
     )
+    assert {r["check_name"] for r in warn} <= {"fact_claim_policy_resolved"}
     with capsys.disabled():
         for row in warn:
             print(f"\nWARN dq check failing: {row['check_name']} ({row['failed_rows']} rows)")
