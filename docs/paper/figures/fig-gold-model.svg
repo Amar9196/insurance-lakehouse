@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 250" width="720" height="500" font-family="Helvetica, Arial, sans-serif" font-size="11">
+<style>.d{fill:#e3edf7;stroke:#1f4e79;stroke-width:1.2}.f{fill:#fbe9a8;stroke:#b8941f;stroke-width:1.2}.t{text-anchor:middle;fill:#111;font-size:10px}.s{text-anchor:middle;fill:#444;font-size:9.5px}.ln{stroke:#555;stroke-width:1.2;fill:none}</style>
+<path class="ln" d="M110 30H130M350 30H230M250 30H230M180 50V100M180 75H60V100M250 120H230M115 165V190M245 165V190M180 140V165H115M180 165H245"/>
+<rect class="d" x="10" y="10" width="100" height="40" rx="3"/><text class="t" x="60" y="28">dim_customer</text><text class="s" x="60" y="42">SCD2</text>
+<rect class="d" x="130" y="10" width="100" height="40" rx="3"/><text class="t" x="180" y="28">dim_policy</text><text class="s" x="180" y="42">SCD2</text>
+<rect class="d" x="250" y="10" width="100" height="40" rx="3"/><text class="t" x="300" y="28">dim_vehicle</text><text class="s" x="300" y="42">dim_agent</text>
+<rect class="f" x="10" y="100" width="100" height="40" rx="3"/><text class="t" x="60" y="118">fact_policy_premium</text><text class="s" x="60" y="132">monthly premium</text>
+<rect class="f" x="130" y="100" width="100" height="40" rx="3"/><text class="t" x="180" y="118">fact_claim</text><text class="s" x="180" y="132">amount, status</text>
+<rect class="d" x="250" y="100" width="100" height="40" rx="3"/><text class="t" x="300" y="118">dim_coverage</text><text class="s" x="300" y="132">dim_date</text>
+<rect class="f" x="60" y="190" width="110" height="40" rx="3"/><text class="t" x="115" y="208">fact_claim_payment</text><text class="s" x="115" y="222">payments per claim</text>
+<rect class="f" x="190" y="190" width="110" height="40" rx="3"/><text class="t" x="245" y="208">fact_claim_event</text><text class="s" x="245" y="222">streaming history</text>
+</svg>
