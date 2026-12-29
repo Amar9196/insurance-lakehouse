@@ -76,6 +76,9 @@ def run_job(w, job_id: int, timeout_minutes: int = 60):
     waiter = w.jobs.run_now(job_id=job_id)
     try:
         waiter.result(timeout=timedelta(minutes=timeout_minutes))
+    except TimeoutError as exc:
+        print(f"run {waiter.run_id} timed out after {timeout_minutes} min, cancelling: {exc}")
+        w.jobs.cancel_run(waiter.run_id)  # a stuck run must not keep spending credits
     except Exception as exc:  # noqa: BLE001  a failed run is reported by the asserts below
         print(f"run {waiter.run_id} did not finish cleanly: {exc}")
     return w.jobs.get_run(waiter.run_id)

@@ -70,7 +70,8 @@ SDK objects and proves the marker exclusion with a `pytest --collect-only` subpr
 | `ACCEPTANCE_SKIP_DEPLOY` | unset | `1` reuses the already deployed dev bundle. |
 | `ACCEPTANCE_SKIP_RUN` | unset | `1` asserts on the latest finished job runs and current tables without starting jobs. The "new row" assertions skip. |
 | `ACCEPTANCE_DESTROY` | unset | `1` runs `databricks bundle destroy -t dev --auto-approve` at the end. |
-| `ACCEPTANCE_MIN_CUSTOMERS`, `ACCEPTANCE_MAX_CUSTOMERS` | `1`, `1000000` | Range for current customers in `dim_customer`. Narrow it to your generator run (`--customers`, `--new-per-day`). |
+| `ACCEPTANCE_MIN/MAX_CUSTOMERS`, `_POLICIES`, `_CLAIMS` | `5000`/`5300`, `5000`/`5300`, `10`/`500` | Range for current `dim_customer`, current `dim_policy` and `fact_claim`. Defaults match `generate.py --days 30 --customers 5000`; change them if you generated a different volume. |
+| `ACCEPTANCE_ALLOW_NON_DEV` | unset | The suite refuses a catalog whose name does not end in `_dev`, because it deploys and overwrites tables. `1` overrides the guard. |
 ### Deploy or reuse
 The default deploys (`databricks bundle deploy -t dev`) at the start of the session, because the
 tests must exercise the code in the checked-out branch. `ACCEPTANCE_SKIP_DEPLOY=1` reuses the
@@ -82,15 +83,15 @@ The suite starts one batch job run and one ML job run per session and every test
 | --- | --- |
 | `test_batch_job.py` | `batch_job` result is SUCCESS and tasks `bronze`, `silver`, `gold`, `dq_gate` are all SUCCESS. |
 | `test_gold_quality.py` | `ops.dq_gold_checks` has no row with `status = 'FAIL' AND severity = 'ERROR'` (the predicate of `batch/jobs/dq_gate.sql`); all 8 check names exist; WARN failures are printed, not failed. |
-| `test_gold_tables.py` | 12 gold tables are non-empty; `dim_coverage` = 5; `dim_date` = 1826; current `dim_customer` rows inside the configured range and equal to distinct `silver.customers`; `fact_claim` equals distinct `silver.claims`; `sum(mart_claim_severity.claim_count)` equals `count(fact_claim)`; quarantine share below 10% per entity (generator dirty rate is 1%). |
-| `test_ml_job.py` | `train` and `score` SUCCESS; `ml.claim_severity_metrics` grows by exactly 1; newest row has `model_cv_mae > 0`, `baseline_cv_mae > 0`, finite `improvement_pct`; `max(scored_at)` of `gold.claim_severity_predictions` is later than before the run; predictions count equals the `feature_sql` row count with unique `claim_id`; alias `champion` exists. |
-| `test_dashboard_queries.py` | Each of the 11 dataset queries in `dashboards/insurance_kpis.lvdash.json` runs on the warehouse with catalog and schema `gold`, as in `resources/dashboard.yml`. Batch and ML datasets (`ds_loss`, `ds_freq`, `ds_sev`, `ds_dq`, `ds_pred`, `ds_metrics`) must return at least one row. `ds_health` and `ds_jobruns` must execute (skip when the monitoring views are missing). Streaming datasets skip when their tables are missing. |
+| `test_gold_tables.py` | 12 gold tables are non-empty; `dim_coverage` = 5; `dim_date` = 1826; current `dim_customer`, current `dim_policy` and `fact_claim` counts inside the generator ranges; current `dim_customer` equal to distinct `silver.customers`; `fact_claim` equals distinct `silver.claims`; `sum(mart_claim_severity.claim_count)` equals `count(fact_claim)`; quarantine share below 10% per entity (generator dirty rate is 1%). |
+| `test_ml_job.py` | `train` and `score` SUCCESS; `ml.claim_severity_metrics` grows by exactly 1; newest row has `model_cv_mae > 0`, `baseline_cv_mae > 0`, finite `improvement_pct`; `max(scored_at)` of `gold.claim_severity_predictions` is later than before the run; predictions count equals the `feature_sql` row count with unique `claim_id`; alias `champion` points at a version that has a row in the metrics table (it can stay on an older version when promotion rejects the new model). |
+| `test_dashboard_queries.py` | Each of the 11 dataset queries in `dashboards/insurance_kpis.lvdash.json` runs on the warehouse with catalog and schema `gold`, as in `resources/dashboard.yml`. Batch and ML datasets (`ds_loss`, `ds_freq`, `ds_sev`, `ds_dq`, `ds_pred`, `ds_metrics`) must return at least one row. `ds_health` and `ds_jobruns` only have to execute and may return zero rows (they skip when the monitoring views are missing). Streaming datasets skip when their tables are missing. |
 The stream job and pipeline are out of scope (they need Kinesis and cost about $0.72 per day).
 ### Dry-run explanation (what a run does, in order)
 1. Skip checks: tests are selected by `-m acceptance`; the SDK, the `databricks` CLI and a working
    login (`current_user.me()`) must exist, otherwise everything skips with the credentials message.
 2. `bundle` fixture: deploys to `dev`, reads job ids from `databricks bundle summary -t dev --output json`.
-3. `batch_run`: checks the landing volume has files, runs `batch_job`, waits up to 60 minutes.
+3. `batch_run`: checks the landing volume has files, runs `batch_job`, waits up to 60 minutes and cancels the run on timeout. If the run did not succeed, the data tests skip (so stale tables cannot pass) and `test_batch_job.py` fails. The same applies to `ml_job`. Before the deploy, the suite fails if the catalog is not a `*_dev` catalog or if the CLI and SDK point at different workspaces.
 4. Batch tests then query the warehouse; none of them writes anything.
 5. `ml_run`: records the metrics row count and `max(scored_at)`, runs `ml_job`, which appends a metrics row and rewrites the predictions table.
 6. ML tests compare to the recorded values. Dashboard tests run each dataset query wrapped as `SELECT * FROM (<query>) LIMIT 5`.

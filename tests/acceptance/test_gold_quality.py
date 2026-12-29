@@ -10,7 +10,7 @@ EXPECTED_CHECKS = {
     "dim_customer_matches_silver", "fact_claim_matches_silver",
 }
 
-pytestmark = pytest.mark.usefixtures("batch_run")
+pytestmark = pytest.mark.usefixtures("batch_ok")
 
 
 def test_no_error_severity_check_failed(w, warehouse_id, catalog):

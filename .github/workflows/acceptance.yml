@@ -2,9 +2,13 @@ name: Acceptance
 # Manual only: deploys to dev and runs the batch and ML jobs, which spend Databricks credits.
 on:
   workflow_dispatch:
+concurrency:
+  group: acceptance-dev
+  cancel-in-progress: false
 jobs:
   acceptance:
     runs-on: ubuntu-latest
+    timeout-minutes: 150
     if: ${{ vars.DATABRICKS_HOST != '' && vars.DATABRICKS_ACCEPTANCE == 'true' }}
     environment: dev
     steps:

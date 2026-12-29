@@ -16,7 +16,7 @@ def test_dataset_names_are_all_classified():
 
 @pytest.mark.parametrize("name", sorted(DATASETS))
 def test_dataset_query(name, request, w, warehouse_id, catalog):
-    request.getfixturevalue("ml_run" if name in ML else "batch_run")
+    request.getfixturevalue("ml_ok" if name in ML else "batch_ok")
     try:
         # catalog and schema match dataset_catalog / dataset_schema in resources/dashboard.yml
         rows = run_sql(w, warehouse_id, probe_sql(DATASETS[name]), catalog=catalog, schema="gold")

@@ -132,11 +132,15 @@ class FakeJobs:
 
     def run_now(self, job_id):
         def result(timeout):
+            if self.fail_wait == "timeout":
+                raise TimeoutError("too slow")
             if self.fail_wait:
                 raise RuntimeError("run failed")
 
         return NS(run_id=7, result=result)
 
+    def cancel_run(self, run_id):
+        self.cancelled = run_id
     def get_run(self, run_id):
         self.fetched.append(run_id)
         return NS(run_id=run_id)
@@ -149,6 +153,12 @@ class FakeJobs:
 def test_run_job_returns_finished_run_even_when_the_run_failed(fail_wait):
     w = NS(jobs=FakeJobs(fail_wait))
     assert run_job(w, 1).run_id == 7
+
+
+def test_run_job_cancels_a_run_that_times_out():
+    jobs = FakeJobs("timeout")
+    assert run_job(NS(jobs=jobs), 1).run_id == 7
+    assert jobs.cancelled == 7
 
 
 def test_latest_run():

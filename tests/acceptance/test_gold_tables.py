@@ -1,7 +1,10 @@
 """Row counts and cross-table consistency of the gold layer after a batch run.
 
 Bounds follow the generator (data/generator/generate.py). Tune the customer range to the run
-with ACCEPTANCE_MIN_CUSTOMERS / ACCEPTANCE_MAX_CUSTOMERS.
+with the ACCEPTANCE_* range variables.
+
+Defaults match the documented run: `generate.py --days 30 --customers 5000` (new-per-day 10,
+one policy and one vehicle per customer, claim rate 0.12 per policy-year, so about 50-60 claims).
 """
 import os
 
@@ -9,7 +12,7 @@ import pytest
 
 from acceptance.helpers import count, scalar
 
-pytestmark = pytest.mark.usefixtures("batch_run")
+pytestmark = pytest.mark.usefixtures("batch_ok")
 
 GOLD_TABLES = [
     "dim_customer", "dim_policy", "dim_vehicle", "dim_agent", "dim_coverage", "dim_date",
@@ -35,11 +38,20 @@ def test_dim_date_spans_2023_to_2027(w, warehouse_id, catalog):
     assert count(w, warehouse_id, f"{catalog}.gold.dim_date") == 1826
 
 
-def test_current_customers_within_expected_range(w, warehouse_id, catalog):
-    low = int(os.environ.get("ACCEPTANCE_MIN_CUSTOMERS", "1"))
-    high = int(os.environ.get("ACCEPTANCE_MAX_CUSTOMERS", "1000000"))
-    current = count(w, warehouse_id, f"{catalog}.gold.dim_customer", "is_current")
-    assert low <= current <= high
+def _bounds(prefix: str, low: int, high: int) -> tuple[int, int]:
+    return (int(os.environ.get(f"ACCEPTANCE_MIN_{prefix}", low)),
+            int(os.environ.get(f"ACCEPTANCE_MAX_{prefix}", high)))
+@pytest.mark.parametrize(("table", "where", "prefix", "low", "high"), [
+    ("dim_customer", "is_current", "CUSTOMERS", 5000, 5300),
+    ("dim_policy", "is_current", "POLICIES", 5000, 5300),
+    ("fact_claim", "", "CLAIMS", 10, 500),
+])
+def test_row_counts_within_generator_range(
+    w, warehouse_id, catalog, table, where, prefix, low, high,
+):
+    low, high = _bounds(prefix, low, high)
+    current = count(w, warehouse_id, f"{catalog}.gold.{table}", where)
+    assert low <= current <= high, f"{table}: {current} not in [{low}, {high}]"
 
 
 def test_dim_customer_current_matches_silver(w, warehouse_id, catalog):
