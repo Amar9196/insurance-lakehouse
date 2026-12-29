@@ -5,7 +5,7 @@
 <!-- AUTHORS PLACEHOLDER (single location): replace the text of the element below before release. -->
 <header class="front">
 <h1>The Insurance Lakehouse Platform: A Medallion Architecture for Personal Auto Insurance on Databricks and AWS</h1>
-<p id="authors">Amarendra Pakalapati<br>Independent project</p>
+<p id="authors">Amarendra Pakalapati</p>
 </header>
 <main>
 <section id="abstract"><h2 class="un">Abstract</h2>
@@ -162,7 +162,7 @@
 <h3>Bronze</h3>
 <p>Each stream is read with the Kinesis source, starting from the earliest position, and authenticated through a Unity Catalog service credential (<code>kinesis_reader</code>) that maps to an IAM role. Bronze stores the payload as an unchanged string together with the Kinesis metadata (stream, shard, partition key, sequence number, approximate arrival time) and an ingestion timestamp. Tables are append-only.</p>
 <h3>Silver</h3>
-<p>Silver parses the JSON payload against a fixed schema, trims and normalizes fields, and casts types with <code>try_cast</code>, so a malformed value becomes null instead of failing the update. Claim events are checked against seven rules (identifier presence, valid event type, positive amount, timestamp present and not more than a day in the future). Telematics events are checked against six rules (identifier presence, speed between 0 and 250, valid coordinates, timestamp present). Rows that pass all rules are kept with <code>expect_all_or_drop</code>. A second table in the <code>ops</code> schema keeps the rows that fail at least one rule together with the names of the failed rules. Duplicates are removed by <code>event_id</code> with <code>dropDuplicatesWithinWatermark</code> under a 10-minute event-time watermark.</p>
+<p>Silver parses the JSON payload against a fixed schema, trims and normalizes fields, and casts types with <code>try_cast</code>, so a malformed value becomes null instead of failing the update. Claim events are checked against seven rules (identifier presence, valid event type, positive amount, timestamp present and not more than 5 minutes in the future). Telematics events are checked against six rules (identifier presence, speed between 0 and 250, valid coordinates, timestamp present). Rows that pass all rules are kept with <code>expect_all_or_drop</code>. A second table in the <code>ops</code> schema keeps the rows that fail at least one rule together with the names of the failed rules. Duplicates are removed by <code>event_id</code> with <code>dropDuplicatesWithinWatermark</code> under a 10-minute event-time watermark.</p>
 <h3>Gold</h3>
 <p>Gold contains three objects. <code>fact_claim_event</code> is an append-only streaming table of claim events. <code>mart_realtime_claims_5min</code> aggregates claims opened, amount opened, approvals, rejections and payments per five-minute event-time window under a 10-minute watermark. <code>fraud_alerts</code> evaluates three rules: <code>REPEATED_FNOL_24H</code> (three or more first-notice-of-loss events on one policy within 24 hours), <code>LARGE_CLAIM_VS_COVERAGE_AVG</code> (a first notice amount above four times the batch average for the policy coverage) and <code>TELEMATICS_ANOMALY</code> (speed of at least 120 with hard braking). The second rule joins the stream to the batch <code>fact_claim</code> and <code>dim_policy</code>, which couples the streaming pipeline to the batch job.</p>
 <table class="ieee" id="tab-fraud"><caption>Fraud rules in streaming Gold</caption>
