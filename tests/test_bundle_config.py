@@ -38,8 +38,12 @@ def test_bundle_file_parses_and_includes_resources():
 def test_prod_target_is_production_mode_with_explicit_root_path():
     prod = load(ROOT / "databricks.yml")["targets"]["prod"]
     assert prod["mode"] == "production"
-    root = "/Workspace/Shared/.bundle/${bundle.name}/${bundle.target}"
+    root = (
+        "/Workspace/Users/${workspace.current_user.userName}"
+        "/.bundle/${bundle.name}/${bundle.target}"
+    )
     assert prod["workspace"]["root_path"] == root
+    assert not root.startswith("/Workspace/Shared"), "prod code must not be writable by all users"
 
 
 @pytest.mark.parametrize("path", RESOURCE_FILES, ids=lambda p: p.name)
