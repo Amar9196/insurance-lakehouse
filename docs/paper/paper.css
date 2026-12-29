@@ -37,3 +37,12 @@ ol.refs li { counter-increment: ref; padding-left: 2em; text-indent: -2em; text-
 ol.refs li::before { content: "[" counter(ref) "]"; display: inline-block; width: 2em; text-indent: 0; }
 header.front, section#abstract, section#keywords { padding-right: 3px; overflow: visible; }
 p, li { overflow: visible; }
+section#howto { column-span: all; }
+section#howto p { font-size: 9pt; }
+section#howto h2 { font-weight: bold; }
+.terms { border: .5pt solid #000; background: #f6f6f6; padding: 4pt 6pt; font-size: 8pt; margin: 4pt 0 6pt; }
+.terms dl { column-count: 2; column-gap: 0.25in; margin: 3pt 0 0; }
+.terms dt { font-weight: bold; break-after: avoid; }
+.terms dd { margin: 0 0 3pt; text-align: left; }
+p.rf { font-size: 8.5pt; background: #f6f6f6; border-left: 1.5pt solid #1f4e79; padding: 2pt 4pt; }
+figure.span img { max-width: 92%; max-height: 3.2in; }
