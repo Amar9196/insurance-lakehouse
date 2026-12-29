@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>The Insurance Lakehouse Platform: A Medallion Architecture for Personal Auto Insurance on Databricks and AWS</title>
+<link rel="stylesheet" href="paper.css"></head><body>
+<!-- AUTHORS PLACEHOLDER (single location): replace the text of the element below before release. -->
+<header class="front">
+<h1>The Insurance Lakehouse Platform: A Medallion Architecture for Personal Auto Insurance on Databricks and AWS</h1>
+<p id="authors">&lt;YOUR NAME, affiliation or "Independent project", GitHub link&gt;</p>
+</header>
+<main>
+<section id="abstract"><h2 class="un">Abstract</h2>
+<p>This paper describes the Insurance Lakehouse Platform, a reference implementation of a personal auto insurance analytics stack on Databricks and AWS. Batch files and a Kinesis event stream are ingested into a Bronze, Silver and Gold medallion model governed by Unity Catalog. Lakeflow Spark Declarative Pipelines build slowly changing dimensions, claim facts, three KPI marts and fraud alerts, and a quality gate checks the result. Infrastructure is defined in Terraform, and Databricks Asset Bundles with GitHub Actions deploy two environments. On 90 days of synthetic data, the batch job completes in 1 min 54 s and reports a loss ratio of 63.5%. A gradient boosting model for claim severity reaches a cross-validated mean absolute error of $2,232, against $2,581 for the baseline. All compute is serverless. We also report where the implementation departs from its original design, and the limits of a single-workspace study on synthetic data.</p></section>
+<section id="keywords"><h2 class="un">Keywords</h2>
+<p>lakehouse, medallion architecture, Unity Catalog, Delta Lake, declarative pipelines, insurance analytics, streaming ingestion, infrastructure as code</p></section>
+<section id="introduction"><h2><span class="n">I.</span> Introduction</h2>
+<p>Insurers combine slowly arriving batch records (customers, policies, claims, payments) with event streams such as claim notifications and telematics. Analysts need a consistent history of customer and policy attributes, finance needs reconciled loss ratios, and fraud teams need alerts within minutes. A lakehouse addresses these needs on one storage layer. Delta Lake tables organized as Bronze, Silver and Gold layers <cite>[7]</cite> keep raw data, cleansed entities and analytical models separate, and Unity Catalog <cite>[1]</cite> applies a single access model to all of them.</p>
+<p>The Insurance Lakehouse Platform implements this pattern end to end for personal auto insurance. The project aims to show that a small team can operate it with declarative pipelines <cite>[2]</cite>, deployment from code <cite>[3]</cite>, and serverless compute only. The contributions are:</p>
+<ul>
+<li>a medallion data platform with SCD Type 2 dimensions, quarantine of invalid rows, and an automated quality gate;</li>
+<li>a streaming path from Amazon Kinesis <cite>[4]</cite> with deduplication, a 10-minute watermark, window KPIs and rule-based fraud alerts;</li>
+<li>a governance model with group-based grants and a masked view for personally identifiable information;</li>
+<li>reproducible infrastructure and deployment through Terraform <cite>[6]</cite>, Asset Bundles and CI, with dev and prod targets;</li>
+<li>a claim severity model tracked and registered with MLflow <cite>[5]</cite>.</li>
+</ul>
+<p>The data is synthetic, so the results demonstrate that the platform works, not how it performs on production traffic. Section II describes the architecture. The later sections cover batch and streaming processing, orchestration, governance, infrastructure, the ML model, results, cost, limitations and lessons.</p></section>
+<section id="architecture"><h2><span class="n">II.</span> Architecture</h2>
+<h3>System overview</h3>
+<p>Fig. 1 shows the platform. A generator produces batch files that are uploaded to an S3 landing location. An event producer writes claim and telematics events to Kinesis Data Streams. Databricks pipelines read both sources into Bronze tables, refine them into Silver, and build the Gold model. A SQL warehouse serves AI/BI dashboards, and MLflow with the Unity Catalog model registry <cite>[5]</cite> supports the ML workflow. A second S3 bucket holds Unity Catalog managed storage and pipeline checkpoints. An IAM role gives Databricks access to AWS storage, and Terraform creates the buckets, streams, role and a monthly AWS budget. The deployment region is us-east-1.</p>
+<figure class="col"><img src="figures/fig-architecture.svg" alt="fig-architecture"><figcaption>Platform architecture. Batch files and events enter through S3 and Kinesis, flow through the medallion layers in Unity Catalog, and serve dashboards and ML.</figcaption></figure>
+<p>All Databricks compute is serverless. Pipelines run on serverless pipeline compute, the quality gate runs on a serverless SQL warehouse, and no clusters are managed. The same code and resource definitions deploy to two Unity Catalog catalogs, one per environment, so no pipeline code names an environment.</p>
+<h3>Medallion layers</h3>
+<p>Each catalog contains five schemas (Fig. 2). Bronze holds raw, append-only data with audit metadata. Silver holds typed, cleansed and deduplicated entities, and rows that fail validation rules are written to quarantine tables in the <em>ops</em> schema instead of being dropped silently. Gold holds the dimensional model and KPI marts. The <em>ops</em> schema also stores data quality results, and <em>ref</em> holds lookup data. Two groups access the catalog. Engineers have full privileges on all schemas, and analysts can read Gold only, reading customers through a masked view.</p>
+<figure class="col"><img src="figures/fig-medallion.svg" alt="fig-medallion"><figcaption>Schemas of one Unity Catalog catalog and the two access groups.</figcaption></figure>
+<figure class="col"><img src="figures/catalog_tree.png" alt="catalog_tree"><figcaption>Catalog Explorer showing the development catalog with its Bronze, Gold, ops, ref and Silver schemas.</figcaption></figure>
+<h3>Gold data model</h3>
+<p>Gold is a star schema (Fig. 4). Customer and policy dimensions are SCD Type 2 and are built with the declarative AUTO CDC flow, so each change creates a new row with validity dates and a current flag. Claims and premiums can therefore be analyzed against the attributes that held at the time. Vehicle, agent, coverage and date are plain dimensions. Claim, claim payment and monthly policy premium are batch facts, and the claim event fact holds the streaming history. Three KPI marts (loss ratio, claim frequency and claim severity) and a real-time 5-minute claims mart sit on top of these tables.</p>
+<figure class="col"><img src="figures/fig-gold-model.svg" alt="fig-gold-model"><figcaption>Gold star schema. Only the principal relationships are drawn.</figcaption></figure>
+<h3>Technology summary</h3>
+<table class="ieee"><caption>Platform components</caption>
+<tr><th>Concern</th><th>Technology</th></tr>
+<tr><td>Storage and compute</td><td>S3, Delta Lake, Databricks serverless</td></tr>
+<tr><td>Governance</td><td>Unity Catalog <cite>[1]</cite></td></tr>
+<tr><td>Transformation</td><td>Lakeflow pipelines <cite>[2]</cite>, PySpark, SQL</td></tr>
+<tr><td>Streaming source</td><td>Kinesis Data Streams <cite>[4]</cite></td></tr>
+<tr><td>Deployment</td><td>Asset Bundles <cite>[3]</cite>, GitHub Actions</td></tr>
+<tr><td>Infrastructure</td><td>Terraform <cite>[6]</cite>, IAM, AWS Budgets</td></tr>
+<tr><td>ML</td><td>MLflow and model registry <cite>[5]</cite></td></tr>
+</table>
+</section>
+
+<section id="batch-etl">
+<h2><span class="n">III.</span> Batch ETL</h2>
+<p>The batch path follows the medallion pattern <cite>[7]</cite> and is implemented as three Lakeflow Spark Declarative Pipelines <cite>[2]</cite>, one per layer (Fig. 5). All pipelines run on serverless compute in triggered mode (<code>continuous: false</code>) and write to Unity Catalog <cite>[1]</cite> schemas <code>bronze</code>, <code>silver</code>, <code>gold</code> and <code>ops</code> of the target catalog.</p>
+<figure class="col" id="fig-batch-pipeline"><img src="figures/fig-batch-pipeline.png" alt="Batch pipeline">
+<figcaption>Batch data flow. Rows failing a Silver rule go to a per-entity quarantine table in the <code>ops</code> schema.</figcaption></figure>
+
+<h3>Bronze</h3>
+<p>Seven entities (agents, coverages, customers, vehicles, policies, claims, claim payments) are ingested from a landing volume with Auto Loader into append-only streaming tables. Columns are read as strings (<code>inferColumnTypes=false</code>) so that no record is lost to a type mismatch. Unexpected columns are captured in <code>_rescued_data</code>, and schema evolution is set to <code>addNewColumns</code>. Each row carries three audit columns: ingest timestamp, source file and ingest date.</p>
+
+<h3>Silver and quarantine</h3>
+<p>For each entity a declarative configuration lists the dedup keys, the typed output expressions and named quality rules (for example <code>amount_positive</code>, <code>vin_valid</code>, <code>dates_ordered</code>). Casts use <code>try_cast</code>, so a malformed value becomes NULL and fails a rule instead of failing the pipeline. Rules that evaluate to NULL count as failed. Exact duplicates are removed with a watermark-bounded deduplication (one-day watermark on the ingest timestamp). Versioned entities (customers, policies, claims) keep one row per key and <code>updated_at</code>, which supplies the change history for SCD Type 2. Rows passing all rules are written to <code>silver.&lt;entity&gt;</code> with <code>expect_all_or_drop</code>. The rows failing at least one rule are written to <code>ops.quarantine_&lt;entity&gt;</code> together with the names of the failed rules. The run therefore yields 7 Bronze tables, 7 Silver tables and 7 quarantine tables. About 1% of generated rows are deliberately dirty and exercise these rules.</p>
+
+<h3>Gold</h3>
+<p>The Gold pipeline produces 19 objects. <code>dim_customer</code> and <code>dim_policy</code> are SCD Type 2 dimensions built with AUTO CDC (<code>create_auto_cdc_flow</code>, <code>sequence_by updated_at</code>, <code>stored_as_scd_type=2</code>) <cite>[2]</cite> (Fig. 6). A materialized view over each history table exposes <code>valid_from</code>, <code>valid_to</code>, <code>is_current</code> and a SHA-256 surrogate key. Vehicle, agent, coverage and date dimensions are plain tables. Claims are kept at their latest state by an AUTO CDC flow of type 1, and <code>fact_claim</code> joins each claim to the policy version valid at its report date. The remaining facts cover claim payments and monthly earned premium (annual premium divided by 12 while the policy is active). Three KPI marts serve the dashboard: loss ratio (by month, region and coverage), claim frequency and claim severity. Loss ratio is incurred loss on non-rejected claims divided by earned premium.</p>
+<figure class="col" id="fig-batch-scd2"><img src="figures/fig-batch-scd2.png" alt="SCD2">
+<figcaption>SCD Type 2 construction for the customer and policy dimensions.</figcaption></figure>
+<figure class="span" id="fig-batch-gold-graph"><img src="figures/pipeline_gold_graph.png" alt="Gold pipeline graph">
+<figcaption>Gold pipeline graph as rendered by Lakeflow: Silver inputs, SCD2 dimensions, facts, KPI marts and the quality-check table.</figcaption></figure>
+
+<h3>Data quality checks</h3>
+<p>The Gold pipeline publishes <code>ops.dq_gold_checks</code>, one row per check with rows examined, rows failed, status and severity. Eight checks run: SCD continuity (<code>valid_to</code> equals the next <code>valid_from</code>) and exactly one current version per key for both SCD2 dimensions; the current customer count and the claim count must match Silver; every payment must have a claim; and every claim must resolve to a policy version. The last check has severity WARN, all others ERROR. The final job task fails when any ERROR check has failed (Section V).</p>
+</section>
+<section id="streaming-etl">
+<h2><span class="n">IV.</span> Streaming ETL</h2>
+<p>Claim lifecycle events and vehicle telematics events are published to two Amazon Kinesis Data Streams, <code>claim-events</code> and <code>telematics-events</code> <cite>[4]</cite>. A single Lakeflow Spark Declarative Pipeline <cite>[2]</cite> reads both streams and writes to the same Unity Catalog <cite>[1]</cite> schemas as the batch path, following the Bronze, Silver, Gold layering <cite>[7]</cite>. The pipeline runs on serverless compute with <code>continuous: false</code>. It is started by a job (<code>insurance-stream</code>) that has a 15-minute cron schedule, which is defined but paused by default. Each run is therefore a triggered update, not an always-on query.</p>
+<figure class="col"><img src="figures/fig-stream-flow.png" alt="Streaming pipeline flow"><figcaption>Streaming pipeline as defined in <code>streaming/pipelines</code>. Fraud alerts join the event fact, Silver telematics and batch Gold history.</figcaption></figure>
+<h3>Bronze</h3>
+<p>Each stream is read with the Kinesis source, starting from the earliest position, and authenticated through a Unity Catalog service credential (<code>kinesis_reader</code>) that maps to an IAM role. Bronze stores the payload as an unchanged string together with the Kinesis metadata (stream, shard, partition key, sequence number, approximate arrival time) and an ingestion timestamp. Tables are append-only.</p>
+<h3>Silver</h3>
+<p>Silver parses the JSON payload against a fixed schema, trims and normalizes fields, and casts types with <code>try_cast</code>, so a malformed value becomes null instead of failing the update. Claim events are checked against seven rules (identifier presence, valid event type, positive amount, timestamp present and not more than a day in the future). Telematics events are checked against six rules (identifier presence, speed between 0 and 250, valid coordinates, timestamp present). Rows that pass all rules are kept with <code>expect_all_or_drop</code>. A second table in the <code>ops</code> schema keeps the rows that fail at least one rule together with the names of the failed rules. Duplicates are removed by <code>event_id</code> with <code>dropDuplicatesWithinWatermark</code> under a 10-minute event-time watermark.</p>
+<h3>Gold</h3>
+<p>Gold contains three objects. <code>fact_claim_event</code> is an append-only streaming table of claim events. <code>mart_realtime_claims_5min</code> aggregates claims opened, amount opened, approvals, rejections and payments per five-minute event-time window under a 10-minute watermark. <code>fraud_alerts</code> evaluates three rules: <code>REPEATED_FNOL_24H</code> (three or more first-notice-of-loss events on one policy within 24 hours), <code>LARGE_CLAIM_VS_COVERAGE_AVG</code> (a first notice amount above four times the batch average for the policy coverage) and <code>TELEMATICS_ANOMALY</code> (speed of at least 120 with hard braking). The second rule joins the stream to the batch <code>fact_claim</code> and <code>dim_policy</code>, which couples the streaming pipeline to the batch job.</p>
+<h3>Design deviation</h3>
+<p>The original design described fraud detection as per-event stateful processing. The implementation differs. <code>fraud_alerts</code> is a materialized view defined by a SQL query, and the pipeline recomputes it in full on every update. Alerts are deterministic and not duplicated, because the alert identifier is a hash of policy, claim, rule and event time. Detection latency is bounded by the update interval, not by event arrival. Likewise, a five-minute window is final once the watermark has passed, so events that arrive more than 10 minutes late are present in <code>fact_claim_event</code> but excluded from the window KPIs. The dashboard states this next to the chart.</p>
+</section>
+<section id="orchestration">
+<h2><span class="n">V.</span> Orchestration</h2>
+<p>The platform is deployed as a Databricks Asset Bundle <cite>[3]</cite> whose resources are defined in <code>resources/*.yml</code>. Two jobs exist (Fig. 9).</p>
+<figure class="col" id="fig-orch-dag"><img src="figures/fig-orch-dag.png" alt="Job DAG">
+<figcaption>Job definitions as deployed. Durations are from the reported batch run.</figcaption></figure>
+<h3>Batch job</h3>
+<p>The batch job <code>insurance-batch-daily-&lt;target&gt;</code> has four tasks in a linear dependency chain: <code>bronze</code>, <code>silver</code> and <code>gold</code> are pipeline tasks, and <code>dq_gate</code> is a SQL task on a serverless warehouse. The gate runs <code>assert_true</code> over <code>ops.dq_gold_checks</code> filtered to failed ERROR checks, so it aborts the job with the failing check names, while WARN failures are only reported. The job allows one concurrent run, queues further runs, and sends an e-mail on failure to an address supplied by a bundle variable. A daily cron schedule (06:00 UTC) is defined; it is deployed paused, and the reported runs were started manually.</p>
+<h3>Streaming job</h3>
+<p>The job <code>insurance-stream-&lt;target&gt;</code> contains one pipeline task that triggers the streaming pipeline. Its 15-minute schedule is also deployed paused, and the pipeline is not continuous: each run is a triggered update. The design document describes a seven-task batch job and a three-stage streaming job. The code defines the structure above, which is what this paper describes.</p>
+<h3>Targets</h3>
+<p>The bundle declares two targets. <code>dev</code> runs in development mode against catalog <code>insurance_dev</code>. <code>prod</code> overrides the single variable <code>catalog</code> with <code>insurance_prod</code>, so identical pipeline code and job definitions run against a separate catalog. The SQL warehouse is resolved by name through a bundle lookup. The AI/BI dashboard is deployed from the same bundle.</p>
+</section>
+<section id="governance">
+<h2><span class="n">VI.</span> Governance</h2>
+<p>Governance is implemented in Unity Catalog <cite>[1]</cite> with one catalog per environment (<code>insurance_dev</code>, <code>insurance_prod</code>) and the schemas <code>bronze</code>, <code>silver</code>, <code>gold</code>, <code>ops</code> and <code>ref</code>. Storage is two S3 buckets registered through a storage credential and external locations. Access is granted to two account-level groups through SQL scripts (<code>governance/01_pii_masking.sql</code>, <code>02_grants.sql</code>), which are re-runnable.</p>
+<figure class="col"><img src="figures/fig-gov-model.png" alt="Governance model"><figcaption>Access model. Analysts reach customer data only through the masked view.</figcaption></figure>
+<h3>Access model</h3>
+<p>Members of <code>data_engineer</code> hold all privileges on the five schemas. Members of <code>analyst</code> can read a listed set of Gold dimensions, facts and marts, including the streaming objects. They have no access to Bronze, Silver or <code>ops</code>. The base table <code>gold.dim_customer</code>, which holds personal fields, is not granted to analysts.</p>
+<h3>PII masking</h3>
+<p>Analysts read customers through <code>gold.dim_customer_masked</code>. The view calls the SQL function <code>ref.can_see_pii()</code>, which is true for members of the <code>data_engineer</code> account group and for workspace admins. For other users, names and address become <code>***</code>, the email local part is replaced by <code>***</code>, the date of birth is reduced to the first day of its year, and the postal code keeps three digits followed by <code>**</code>. A masked view is used because column masks cannot be attached to tables managed by a pipeline. Groups must be account-level groups, because workspace-local groups cannot receive Unity Catalog grants.</p>
+<h3>Lineage and audit</h3>
+<p>Unity Catalog records table and column lineage for pipeline and job outputs, and data-quality outcomes are stored in <code>ops</code> tables next to the quarantine tables. The catalog layout in the workspace is shown in Fig. 3.</p>
+</section>
+<section id="infrastructure">
+<h2><span class="n">VII.</span> Infrastructure and CI/CD</h2>
+<p>Infrastructure is split between two tools. Terraform manages the AWS side with the AWS provider only. The Databricks side (jobs, pipelines, dashboard) is deployed with Databricks Asset Bundles <cite>[3]</cite>. Unity Catalog objects (storage credential, external locations, service credential, groups and grants) are created in Catalog Explorer, the account console and SQL scripts, not by either tool.</p>
+<figure class="col"><img src="figures/fig-infra-terraform.png" alt="Infrastructure layers"><figcaption>Infrastructure ownership. Terraform covers AWS, the bundle covers Databricks resources.</figcaption></figure>
+<h3>Terraform</h3>
+<p>The Terraform configuration creates the landing and lake S3 buckets with versioning, server-side encryption and a public-access block. The landing bucket expires objects after 14 days. It also creates a monthly AWS budget of $25 with alerts at 40% and 100% of actual spend. Kinesis streams (one shard each, 24-hour retention) and the IAM role that lets Databricks read them are created only when the variable <code>enable_kinesis</code> is true, because provisioned shards bill continuously. The role needs a two-step apply: a placeholder external ID first, then the real value after the service credential exists.</p>
+<h3>Asset bundle</h3>
+<p>The bundle defines two targets. <code>dev</code> uses development mode and the catalog <code>insurance_dev</code>. <code>prod</code> sets the catalog to <code>insurance_prod</code>. Resource files define the batch and streaming jobs, four pipelines (Bronze, Silver, Gold and stream) and the dashboard. Job schedules are present but paused. Jobs send failure email to an address supplied through a variable and not stored in the repository.</p>
+<h3>CI/CD</h3>
+<p>Three GitHub Actions workflows exist (figure below). <code>ci.yml</code> runs on pull requests and pushes to main. Its Python job runs <code>ruff</code> and <code>pytest</code>. Its Terraform job runs <code>fmt -check</code>, <code>init -backend=false</code> and <code>validate</code>; it does not run <code>plan</code> or <code>apply</code>. Its bundle job runs <code>bundle validate -t dev</code> when a workspace host variable is configured. <code>deploy.yml</code> deploys the dev target on pushes to main when an enabling repository variable is set. <code>deploy-prod.yml</code> runs only on manual dispatch, requires a protected <code>prod</code> environment with reviewer approval, and then validates and deploys the prod target. Workflows authenticate to Databricks with an OAuth machine-to-machine service principal whose credentials are GitHub secrets. Terraform apply is performed by hand.</p>
+<figure class="col"><img src="figures/fig-infra-cicd.png" alt="CI/CD workflows"><figcaption>GitHub Actions workflows as implemented. Validation only for Terraform.</figcaption></figure>
+</section>
+<section id="ml">
+<h2><span class="n">VIII.</span> Machine Learning</h2>
+<p>The platform includes one supervised model that predicts claim severity, the claim amount, for each claim in the Gold layer. The model is a gradient boosting regressor. A training job reads one row per claim from the Gold fact and dimension tables. Each row has the attributes known when the claim is reported: claim type, coverage code, region, customer risk tier, marital status, vehicle make, vehicle value, vehicle year and annual premium. Training uses 159 claims. The same feature query is shared by training and scoring, so both read identical columns.</p>
+<h3>Training and evaluation</h3>
+<p>Claim amounts are right-skewed, so the model is fitted to the logarithm of the amount and predictions are transformed back. Quality is measured with 5-fold cross-validation and compared with a baseline that always predicts the mean claim amount. The gradient boosting model reaches a cross-validated mean absolute error (MAE) of $2,232, against $2,581 for the baseline. This is 13.5% lower (Table II). With 159 training claims, this is a small-sample result and is reported as such in Section XI.</p>
+<table class="ieee">
+<caption>Claim severity model, 5-fold cross-validation</caption>
+<thead><tr><th>Model</th><th>CV MAE</th></tr></thead>
+<tbody>
+<tr><td>Baseline (mean)</td><td>$2,581</td></tr>
+<tr><td>Gradient boosting</td><td>$2,232</td></tr>
+<tr><td>Difference</td><td>13.5% lower</td></tr>
+</tbody>
+</table>
+<h3>Tracking, registry and batch scoring</h3>
+<p>Each training run is tracked with MLflow, which stores the parameters, the cross-validation metrics for both candidates, and the fitted model with its input signature. The model is registered in the Unity Catalog model registry under a three-level name in the <code>ml</code> schema of the environment catalog<cite>[5]</cite>. A new model version receives the alias <code>champion</code> when it beats the baseline, or when no champion exists yet. Otherwise the version stays registered without the alias. The evaluation is also appended to a metrics table so a dashboard can show it next to the model.</p>
+<p>A second job task, which depends on the training task, loads the model through the <code>champion</code> alias, scores every claim, and overwrites a Gold predictions table. Each row holds the actual and predicted amount, the absolute error, the model version and the scoring time. Both tasks run on serverless compute and are defined as a job in the Databricks Asset Bundle<cite>[3]</cite>. Fig. 13 shows the workflow.</p>
+<figure class="col"><img src="figures/fig-ml-workflow.svg" alt="ML workflow"><figcaption>Claim severity workflow: training and evaluation, MLflow tracking, Unity Catalog registration with the champion alias, and batch scoring into a Gold table.</figcaption></figure>
+<figure class="col"><img src="figures/fig-ml-placeholder.svg" alt="Placeholder for ML screenshots"><figcaption>Placeholder. MLflow run and registry alias screenshots are pending and will replace this box.</figcaption></figure>
+</section>
+<section id="results">
+<h2><span class="n">IX.</span> Results</h2>
+<h3>Batch results</h3>
+<p>All figures below are from one manually launched run of the dev batch job on the generated 90-day data set (5,000 initial customers; about 10.8K customer records, about 10.5K policy records, 317 claim records and 120 payments). The job succeeded in 1 min 54 s, read 59,531 rows and issued 38 queries (Table III). The run produced 7 Bronze tables, 7 Silver and 7 quarantine tables, and 19 Gold objects. No timings from other data volumes were measured, so no scaling claims are made.</p>
+<table class="ieee" id="tab-timing"><caption>Batch job task durations (one run)</caption>
+<thead><tr><th>Task</th><th>Type</th><th>Duration</th></tr></thead>
+<tbody><tr><td>bronze</td><td>pipeline</td><td>31 s</td></tr>
+<tr><td>silver</td><td>pipeline</td><td>31 s</td></tr>
+<tr><td>gold</td><td>pipeline</td><td>41 s</td></tr>
+<tr><td>dq_gate</td><td>SQL</td><td>8 s</td></tr>
+<tr><td><b>Job total</b></td><td></td><td><b>1 min 54 s</b></td></tr></tbody></table>
+<p>The Gold KPI marts report earned premium of $911K, incurred loss of $579K and a loss ratio of 63.5% over 126 non-rejected claims. The monthly loss ratio is 0.64, 0.68 and 0.59 (Fig. 15).</p>
+<figure class="span" id="fig-dash-kpi"><img src="figures/dashboard_overview_kpis.png" alt="KPI dashboard">
+<figcaption>Overview dashboard built on the Gold KPI marts (dev target).</figcaption></figure>
+<p>Of the eight Gold quality checks, seven pass and one returns WARN: 1 of 162 claims has no policy link, because its policy was quarantined in Silver (Fig. 16). The check is configured as WARN, so this does not stop the job.</p>
+<figure class="span" id="fig-dash-dq"><img src="figures/dashboard_overview_quality.png" alt="Quality checks">
+<figcaption>Gold data quality table on the dashboard: seven PASS rows and one WARN.</figcaption></figure>
+<p><b>Dev/prod parity.</b> Running the same bundle against the <code>prod</code> target produced identical results in the prod catalog: 10,771, 10,083 and 162 rows in the three reported counts. This indicates that the catalog variable is the only environment-specific input to the batch code.</p>
+<h3>Streaming results</h3>
+<p>A producer ran for about 10 minutes and published 12,344 events to Kinesis. The Silver layer removed duplicates and quarantined malformed events. Table IV lists the values shown on the Streaming page of the dashboard after processing.</p>
+<table class="ieee"><caption>Streaming dashboard values after the producer run</caption>
+<thead><tr><th>Measure</th><th>Value</th></tr></thead>
+<tbody>
+<tr><td>Events published to Kinesis</td><td>12,344</td></tr>
+<tr><td>Claims opened</td><td>1.57K</td></tr>
+<tr><td>Amount claimed</td><td>$8.25M</td></tr>
+<tr><td>Fraud alerts</td><td>225</td></tr>
+<tr><td>Quarantined events</td><td>30</td></tr>
+</tbody></table>
+<p>The 225 alerts come from the three rules <code>REPEATED_FNOL_24H</code>, <code>LARGE_CLAIM_VS_COVERAGE_AVG</code> and <code>TELEMATICS_ANOMALY</code>. The window chart excludes events later than the 10-minute watermark. These are results of a single run on synthetic events. No latency or throughput measurements were taken.</p>
+<figure class="span"><img src="figures/dashboard_streaming_kpis.png" alt="Streaming dashboard KPIs"><figcaption>Streaming dashboard: claims opened, amount, fraud alerts, quarantined events, claims per five minutes and alerts by rule.</figcaption></figure>
+<figure class="span"><img src="figures/dashboard_streaming_alerts.png" alt="Fraud alert table and quarantine by rule"><figcaption>Fraud alert table and quarantined events by failed rule.</figcaption></figure>
+<figure class="span"><img src="figures/pipeline_stream_graph.png" alt="Streaming pipeline graph"><figcaption>Streaming pipeline graph in Lakeflow after a triggered update. The fraud alert view is a full recompute.</figcaption></figure>
+</section>
+<section id="cost">
+<h2><span class="n">X.</span> Cost</h2>
+<p>All Databricks compute is serverless, so there are no clusters to size or leave running. The Databricks trial provides $400 in credits, and about $360 remained before the ML step. On the AWS side, Kinesis ran for about 1.5 hours, at a cost of about $0.05. An AWS budget alert with a $25 limit is defined in Terraform<cite>[6]</cite>.</p>
+<p>The main cost risk is the Kinesis provisioned shards. Two streams with one shard each cost about $0.72 per day if left running<cite>[4]</cite>. The streams are therefore created only when a Terraform switch is enabled, and the switch is turned on only while streaming is exercised.</p>
+</section>
+<section id="limitations">
+<h2><span class="n">XI.</span> Limitations</h2>
+<p>The data are synthetic, so the results say little about real portfolios. The platform runs in a single workspace, at small scale, and has not carried production traffic. Apart from the mean-prediction baseline of the ML model, there are no benchmarks or comparison baselines, so the paper makes no performance claims beyond the figures reported. The severity model uses 159 training claims and has not been validated on held-out later periods.</p>
+<p>The streaming design deviates from per-event stateful processing. The fraud rules are materialized views that are recomputed on each pipeline update, so alerts appear after an update and not at event time. Window KPIs exclude events that arrive later than the 10-minute watermark. Lakeflow Spark Declarative Pipelines provide the streaming tables and materialized views used here<cite>[2]</cite>.</p>
+</section>
+<section id="lessons">
+<h2><span class="n">XII.</span> Lessons Learned</h2>
+<p><strong>Repository format.</strong> A GitHub repository created with SHA-256 object format broke GitHub Actions, and it was recreated with the default format.</p>
+<p><strong>Streaming cost control.</strong> Provisioned Kinesis shards cost about $0.72 per day, so they sit behind a Terraform switch.</p>
+<p><strong>Groups in Unity Catalog.</strong> Workspace-local groups cannot be granted privileges in Unity Catalog. Account-level groups are required<cite>[1]</cite>.</p>
+<p><strong>Masking.</strong> Column masks cannot be applied to tables managed by a pipeline, so a masked view serves the protected columns instead.</p>
+<p><strong>First streaming run.</strong> The first streaming run failed on a column name produced by the Kinesis connector. Inspecting the raw schema before writing the Silver logic would have avoided the failure.</p>
+</section>
+<section id="conclusion">
+<h2><span class="n">XIII.</span> Conclusion</h2>
+<p>The Insurance Lakehouse Platform implements a medallion pipeline<cite>[7]</cite> for personal auto insurance on Databricks and AWS. It combines batch and streaming ingestion, Unity Catalog governance, infrastructure as code, and a claim severity model that beats a mean baseline by 13.5% in cross-validated MAE. Its limits are the synthetic data, the single workspace and the small scale. Planned next steps follow from those limits: real or larger data, stateful per-event fraud detection, and validation of the model on later periods.</p>
+</section>
+<section id="references">
+<h2 class="un">References</h2>
+<ol class="refs">
+<li>Databricks, "What is Unity Catalog?," Databricks on AWS documentation. [Online]. Available: https://docs.databricks.com/aws/en/data-governance/unity-catalog/</li>
+<li>Databricks, "Spark Declarative Pipelines on Lakeflow," Databricks on AWS documentation. [Online]. Available: https://docs.databricks.com/aws/en/ldp/</li>
+<li>Databricks, "What are Declarative Automation Bundles?" (formerly Databricks Asset Bundles), Databricks on AWS documentation. [Online]. Available: https://docs.databricks.com/aws/en/dev-tools/bundles/</li>
+<li>Amazon Web Services, "What is Amazon Kinesis Data Streams?," Amazon Kinesis Data Streams Developer Guide. [Online]. Available: https://docs.aws.amazon.com/streams/latest/dev/introduction.html</li>
+<li>Databricks, "Manage model lifecycle in Unity Catalog," Databricks on AWS documentation (MLflow Model Registry in Unity Catalog). [Online]. Available: https://docs.databricks.com/aws/en/machine-learning/manage-model-lifecycle/</li>
+<li>Databricks, "Databricks Terraform provider," Databricks on AWS documentation. [Online]. Available: https://docs.databricks.com/aws/en/dev-tools/terraform/</li>
+<li>Databricks, "What is the medallion lakehouse architecture?," Databricks on AWS documentation. [Online]. Available: https://docs.databricks.com/aws/en/lakehouse/medallion</li>
+</ol>
+</section>
+</main></body></html>

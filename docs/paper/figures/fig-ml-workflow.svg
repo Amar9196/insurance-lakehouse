@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 235" width="400" height="235" font-family="Helvetica, Arial, sans-serif" font-size="11">
+<defs><marker id="a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#333"/></marker></defs>
+<g stroke="#333" stroke-width="1.2" fill="#eef3fb">
+<rect x="10" y="10" width="170" height="44" rx="4"/>
+<rect x="220" y="10" width="170" height="44" rx="4"/>
+<rect x="220" y="82" width="170" height="44" rx="4"/>
+<rect x="10" y="82" width="170" height="44" rx="4"/>
+<rect x="10" y="160" width="170" height="44" rx="4" fill="#fdf3e0"/>
+<rect x="220" y="160" width="170" height="44" rx="4" fill="#e8f5e9"/>
+</g>
+<g stroke="#333" stroke-width="1.4" marker-end="url(#a)" fill="none">
+<path d="M180 32 H218"/><path d="M305 54 V80"/><path d="M220 104 H182"/><path d="M95 126 V158"/><path d="M180 182 H218"/>
+</g>
+<g text-anchor="middle" fill="#111">
+<text x="95" y="29">Gold tables</text><text x="95" y="44" font-size="10">fact_claim + dimensions</text>
+<text x="305" y="29">train.py (job task 1)</text><text x="305" y="44" font-size="10">5-fold CV: baseline vs GBR</text>
+<text x="305" y="101">MLflow run</text><text x="305" y="116" font-size="10">params, CV metrics, model</text>
+<text x="95" y="101">UC model registry</text><text x="95" y="116" font-size="10">ml.claim_severity</text>
+<text x="95" y="179">alias champion</text><text x="95" y="194" font-size="10">set if beats baseline</text>
+<text x="305" y="179">score.py (job task 2)</text><text x="305" y="194" font-size="10">gold.claim_severity_predictions</text>
+</g>
+</svg>

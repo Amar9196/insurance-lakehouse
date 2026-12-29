@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 440" width="720" height="880" font-family="Helvetica, Arial, sans-serif" font-size="11">
+<defs><marker id="a" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L8 4L0 8z" fill="#333"/></marker></defs>
+<style>.b{fill:#fff;stroke:#1f4e79;stroke-width:1.2}.g{fill:#f2f6fa;stroke:#8aa4bd;stroke-width:1;stroke-dasharray:4 2}.t{text-anchor:middle;fill:#111}.l{fill:#1f4e79;font-weight:bold;font-size:10.5px}.ar{stroke:#333;stroke-width:1.2;fill:none;marker-end:url(#a)}.br{fill:#f4d9c0;stroke:#a0522d;stroke-width:1.2}.si{fill:#e3e6ea;stroke:#6b7078;stroke-width:1.2}.go{fill:#fbe9a8;stroke:#b8941f;stroke-width:1.2}.aw{fill:#fff3e0;stroke:#d9822b;stroke-width:1.2}</style>
+<rect class="b" x="10" y="8" width="160" height="36" rx="4"/><text class="t" x="90" y="24">Synthetic data generator</text><text class="t" x="90" y="37">(batch files)</text>
+<rect class="b" x="190" y="8" width="160" height="36" rx="4"/><text class="t" x="270" y="24">Event producer</text><text class="t" x="270" y="37">(claims, telematics)</text>
+<rect class="g" x="5" y="62" width="350" height="62" rx="5"/><text class="l" x="12" y="75">AWS (us-east-1)</text>
+<rect class="aw" x="15" y="82" width="150" height="34" rx="4"/><text class="t" x="90" y="103">S3 landing bucket</text>
+<rect class="aw" x="195" y="82" width="150" height="34" rx="4"/><text class="t" x="270" y="103">Kinesis Data Streams</text>
+<path class="ar" d="M90 44V82"/><path class="ar" d="M270 44V82"/>
+<rect class="g" x="5" y="136" width="350" height="226" rx="5"/><text class="l" x="12" y="149">Databricks (serverless) + Unity Catalog</text>
+<rect class="b" x="15" y="158" width="150" height="34" rx="4"/><text class="t" x="90" y="173">Batch pipelines</text><text class="t" x="90" y="186">(Auto Loader)</text>
+<rect class="b" x="195" y="158" width="150" height="34" rx="4"/><text class="t" x="270" y="173">Streaming pipeline</text><text class="t" x="270" y="186">(Kinesis source)</text>
+<path class="ar" d="M90 116V158"/><path class="ar" d="M270 116V158"/>
+<rect x="15" y="208" width="330" height="56" rx="4" fill="#fafafa" stroke="#999"/><text class="l" x="22" y="220">Medallion layers</text>
+<rect class="br" x="25" y="228" width="80" height="28" rx="3"/><text class="t" x="65" y="246">Bronze</text>
+<rect class="si" x="140" y="228" width="80" height="28" rx="3"/><text class="t" x="180" y="246">Silver</text>
+<rect class="go" x="255" y="228" width="80" height="28" rx="3"/><text class="t" x="295" y="246">Gold</text>
+<path class="ar" d="M105 242H140"/><path class="ar" d="M220 242H255"/>
+<path class="ar" d="M90 192V208"/><path class="ar" d="M270 192V208"/>
+<rect class="b" x="15" y="280" width="100" height="36" rx="4"/><text class="t" x="65" y="296">SQL warehouse</text><text class="t" x="65" y="309">+ AI/BI</text>
+<rect class="b" x="130" y="280" width="100" height="36" rx="4"/><text class="t" x="180" y="296">MLflow + UC</text><text class="t" x="180" y="309">model registry</text>
+<rect class="b" x="245" y="280" width="100" height="36" rx="4"/><text class="t" x="295" y="296">Quality gate</text><text class="t" x="295" y="309">+ quarantine</text>
+<path class="ar" d="M270 264L65 280"/><path class="ar" d="M285 264L190 280"/><path class="ar" d="M295 264V280"/>
+<rect x="15" y="328" width="330" height="26" rx="4" fill="#dce8f4" stroke="#1f4e79"/><text class="t" x="180" y="345">Unity Catalog: access control, masking, lineage</text>
+<rect class="aw" x="15" y="372" width="160" height="34" rx="4"/><text class="t" x="95" y="387">S3 lake bucket</text><text class="t" x="95" y="400">(UC storage, checkpoints)</text>
+<rect class="aw" x="195" y="372" width="150" height="34" rx="4"/><text class="t" x="270" y="387">IAM role</text><text class="t" x="270" y="400">(storage credential)</text>
+<path class="ar" d="M195 389H175"/>
+<path d="M95 372V354" class="ar"/>
+<rect x="5" y="416" width="350" height="22" rx="4" fill="#e8f0e4" stroke="#5b8a4a"/><text class="t" x="180" y="431">Terraform · Asset Bundles · GitHub Actions</text>
+</svg>
