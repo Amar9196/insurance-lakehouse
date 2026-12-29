@@ -114,11 +114,28 @@ job runs only when the repository variable `DATABRICKS_HOST` is set and `DATABRI
 `true`, in the `dev` environment, with the same oauth-m2m secrets as `deploy.yml`.
 The `dev` workspace must already have landing data and the warehouse.
 
+## Manual checks after a real run
+Two behaviours cannot be verified offline and have not been verified on a real run:
+- Late events in streaming Silver. `dropDuplicatesWithinWatermark` may drop events older than the 10 minute
+  watermark, so "late events stay in `fact_claim_event`" is unconfirmed.
+- `_rescued_data` in Bronze. With `addNewColumns`, Auto Loader may not populate it; nothing reads it.
+
+Reconcile after one streaming run (replace the catalog name):
+1. `SELECT count(*) FROM insurance_dev.bronze.claim_events` (and `telematics_events`): raw records.
+2. `SELECT count(*) FROM insurance_dev.silver.claim_events`, and the matching `ops.quarantine_claim_events`.
+3. Count the duplicates: `SELECT count(*) - count(DISTINCT event_id)` over the parsed Bronze payloads.
+4. Expect bronze = silver + quarantine + duplicates. A shortfall means events were dropped late;
+   compare the missing `event_id`s with their `event_ts` against the watermark.
+5. Check `gold.fact_claim_event` holds the Silver claim events (same count).
+For the batch path, run `SELECT * FROM insurance_dev.ops.dq_gold_checks WHERE status = 'FAIL'`, and check a
+Bronze file with an added column: the new column appears in Bronze, and `_rescued_data` is empty or filled.
+Record what you find here and in the README limitations.
+
 ## Coverage figure
 
 The report only lists importable modules. `kinesis_probe.py`, `train.py` and `score.py` cannot be
 imported without a live workspace, so coverage never sees them and the total does not include them.
-Last local run (Java 17, pyspark): 99% over 641 statements, 207 passed, 2 skipped (terraform).
+Last local run (Java 17, pyspark): 99% over 691 statements, 274 passed, 2 skipped (terraform), 53 acceptance tests deselected.
 
 Note on the manual workflow: `workflow_dispatch` can run from any branch with the `dev` environment's
 secrets. Configure required reviewers or a branch policy on the `dev` GitHub environment.
