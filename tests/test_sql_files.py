@@ -48,3 +48,19 @@ def test_analyst_grants_cover_dashboard_datasets_but_not_quarantine():
         assert f"insurance_dev.ops.{v} " in granted, v
     assert "quarantine" not in granted
     assert "ALL PRIVILEGES ON SCHEMA insurance_dev.ml TO `data_engineer`" in sql
+
+
+def test_setup_and_ops_sql_has_no_identifiers_of_one_workspace():
+    uuid = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+    for path in SQL_FILES:
+        text = path.read_text()
+        assert not uuid.search(text), path
+        assert "databricks-project" not in text, path
+
+
+def test_landing_volume_files_are_the_two_alternatives():
+    external = (ROOT / "setup/02_landing_external_volume.sql").read_text()
+    managed = (ROOT / "setup/02_landing_managed_volume.sql").read_text()
+    assert "<landing-bucket>" in external and "EXTERNAL VOLUME" in external
+    assert "CREATE VOLUME" in managed and "EXTERNAL" not in managed
+    assert "VOLUME" not in (ROOT / "setup/01_unity_catalog.sql").read_text()

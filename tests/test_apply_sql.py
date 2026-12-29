@@ -141,3 +141,67 @@ def test_main_rejects_environment_names_that_are_not_identifiers(monkeypatch, en
     monkeypatch.setattr(sys, "argv", ["apply_sql.py", env, "wh1", "x.sql"])
     with pytest.raises(SystemExit, match="invalid environment name"):
         apply_sql.main()
+
+
+BUCKET_SQL = "CREATE EXTERNAL VOLUME IF NOT EXISTS insurance_dev.bronze.landing_vol\n  LOCATION 's3://<landing-bucket>/landing';\n"
+
+
+def test_render_substitutes_landing_bucket_for_dev_and_prod():
+    dev = apply_sql.render(BUCKET_SQL, "dev", "acme-ins-lake-landing")
+    assert "'s3://acme-ins-lake-landing/landing'" in dev
+    prod = apply_sql.render(BUCKET_SQL, "prod", "acme-ins-lake-landing")
+    assert "insurance_prod.bronze" in prod
+    assert "'s3://acme-ins-lake-landing/landing_prod'" in prod
+
+
+def test_render_without_bucket_keeps_placeholder():
+    assert "<landing-bucket>" in apply_sql.render(BUCKET_SQL, "dev")
+
+
+def _bucket_file(tmp_path):
+    f = tmp_path / "vol.sql"
+    f.write_text(BUCKET_SQL)
+    return f
+
+
+def test_main_landing_bucket_flag(monkeypatch, tmp_path):
+    ran = []
+    monkeypatch.delenv("LANDING_BUCKET", raising=False)
+    monkeypatch.setattr(apply_sql, "run", lambda s, w: ran.append(s))
+    f = str(_bucket_file(tmp_path))
+    argv = ["apply_sql.py", "dev", "wh1", f, "--landing-bucket", "acme-ins-lake-landing"]
+    monkeypatch.setattr(sys, "argv", argv)
+    apply_sql.main()
+    assert "s3://acme-ins-lake-landing/landing'" in ran[0]
+
+
+def test_main_landing_bucket_env_and_flag_wins(monkeypatch, tmp_path):
+    ran = []
+    monkeypatch.setenv("LANDING_BUCKET", "env-bucket")
+    monkeypatch.setattr(apply_sql, "run", lambda s, w: ran.append(s))
+    f = str(_bucket_file(tmp_path))
+    monkeypatch.setattr(sys, "argv", ["apply_sql.py", "dev", "wh1", f])
+    apply_sql.main()
+    assert "s3://env-bucket/landing'" in ran[0]
+    ran.clear()
+    argv = ["apply_sql.py", "dev", "wh1", f, "--landing-bucket", "flag-bucket"]
+    monkeypatch.setattr(sys, "argv", argv)
+    apply_sql.main()
+    assert "s3://flag-bucket/landing'" in ran[0]
+
+
+def test_main_refuses_unresolved_placeholder(monkeypatch, tmp_path):
+    monkeypatch.delenv("LANDING_BUCKET", raising=False)
+    monkeypatch.setattr(apply_sql, "run", lambda s, w: pytest.fail("run must not be called"))
+    monkeypatch.setattr(sys, "argv", ["apply_sql.py", "dev", "wh1", str(_bucket_file(tmp_path))])
+    with pytest.raises(SystemExit, match="landing-bucket"):
+        apply_sql.main()
+
+
+@pytest.mark.parametrize("name", ["Bad_Name", "a", "x;DROP", "s3://bucket"])
+def test_main_rejects_invalid_bucket_names(monkeypatch, tmp_path, name):
+    monkeypatch.setattr(apply_sql, "run", lambda s, w: pytest.fail("run must not be called"))
+    argv = ["apply_sql.py", "dev", "wh1", str(_bucket_file(tmp_path)), "--landing-bucket", name]
+    monkeypatch.setattr(sys, "argv", argv)
+    with pytest.raises(SystemExit, match="invalid bucket name"):
+        apply_sql.main()

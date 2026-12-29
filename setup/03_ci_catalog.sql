@@ -15,6 +15,5 @@ CREATE SCHEMA IF NOT EXISTS insurance_ci_dev.ml;
 -- would delete the generated CI data, so the CI landing data must not live there.
 CREATE VOLUME IF NOT EXISTS insurance_ci_dev.bronze.landing_vol;
 -- The CI service principal `github-ci` owns what the CI bundle deploys, so it needs full rights on
--- this catalog only. ALL PRIVILEGES covers creating schemas, tables, volumes and registered models,
--- and reading and writing the landing volume.
-GRANT ALL PRIVILEGES ON CATALOG insurance_ci_dev TO `c7cfed57-26e4-48e4-8b3e-8cab44b77731`;
+-- this catalog only. The grant is not in this file because it names the service principal's application
+-- ID. Run it once in the SQL editor, see docs/CI_SETUP.md ("CI catalog setup and re-creation").

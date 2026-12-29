@@ -8,6 +8,7 @@ Usage:
 """
 
 import json
+import os
 import re
 import subprocess
 import sys
@@ -17,7 +18,13 @@ POLL_SECONDS = 5
 MAX_WAIT_SECONDS = 600
 
 
-def render(sql: str, env: str) -> str:
+BUCKET_PLACEHOLDER = "<landing-bucket>"
+BUCKET_PATTERN = r"[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]"
+
+
+def render(sql: str, env: str, landing_bucket: str | None = None) -> str:
+    if landing_bucket is not None:
+        sql = sql.replace(BUCKET_PLACEHOLDER, landing_bucket)
     if env == "dev":
         return sql
     return (
@@ -64,14 +71,39 @@ def run(statement: str, warehouse_id: str, max_wait: int = MAX_WAIT_SECONDS) -> 
         raise SystemExit(f"FAILED: {statement[:80]!r}\n{message}")
 
 
+def _take_landing_bucket(argv: list[str]) -> tuple[list[str], str | None]:
+    """Remove --landing-bucket NAME from argv. The flag wins over LANDING_BUCKET."""
+    args = list(argv)
+    bucket = None
+    if "--landing-bucket" in args:
+        i = args.index("--landing-bucket")
+        if i + 1 >= len(args):
+            raise SystemExit(__doc__)
+        bucket = args[i + 1]
+        del args[i : i + 2]
+    else:
+        bucket = os.environ.get("LANDING_BUCKET") or None
+    if bucket is not None and not re.fullmatch(BUCKET_PATTERN, bucket):
+        raise SystemExit(f"invalid bucket name {bucket!r}: use the S3 bucket name only, no s3://")
+    return args, bucket
+
+
 def main() -> None:
-    if len(sys.argv) < 4:
+    argv, landing_bucket = _take_landing_bucket(sys.argv[1:])
+    if len(argv) < 3:
         raise SystemExit(__doc__)
-    env, warehouse_id, *files = sys.argv[1:]
+    env, warehouse_id, *files = argv
     if not re.fullmatch(r"[a-z][a-z0-9_]*", env):
         raise SystemExit(f"invalid environment name {env!r}: use lowercase letters, digits, _")
     for path in files:
-        stmts = statements(render(open(path).read(), env))
+        text = render(open(path).read(), env, landing_bucket)
+        if BUCKET_PLACEHOLDER in text:
+            raise SystemExit(
+                f"{path} needs a bucket: pass --landing-bucket <name_prefix>-ins-lake-landing "
+                "(Terraform output landing_bucket), or use setup/02_landing_managed_volume.sql "
+                "for a workspace without AWS"
+            )
+        stmts = statements(text)
         for s in stmts:
             run(s, warehouse_id)
         print(f"{path}: {len(stmts)} statements ran for {env}")

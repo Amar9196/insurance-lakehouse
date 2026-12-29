@@ -44,9 +44,9 @@ SDK objects and proves the marker exclusion with a `pytest --collect-only` subpr
 
 ## Acceptance suite
 ### Prerequisites
-1. A provisioned `dev` target: AWS buckets and external location (`docs/AWS_SETUP.md`), catalog
-   setup (`setup/01_unity_catalog.sql`), and generated data in the landing volume (README "Run it",
-   steps 2 and 3):
+1. A provisioned `dev` target: the landing volume (an S3 external location per `docs/AWS_SETUP.md`, or a
+   managed volume), catalog setup (`setup/01_unity_catalog.sql` plus one `setup/02_landing_*` file), and
+   generated data in the landing volume. [docs/GETTING_STARTED.md](GETTING_STARTED.md) parts 5 to 8 walk through it:
    ```bash
    python data/generator/generate.py --out data/generated --days 90 --customers 5000
    data/generator/upload_to_volume.sh data/generated insurance_dev
@@ -54,7 +54,7 @@ SDK objects and proves the marker exclusion with a `pytest --collect-only` subpr
    The suite skips with a hint if `/Volumes/<catalog>/bronze/landing_vol` is empty (it fails
    instead in strict mode), and fails if the volume cannot be read.
 2. A SQL warehouse named `Serverless Starter Warehouse` (the lookup in `databricks.yml`), or set
-   `ACCEPTANCE_WAREHOUSE_ID`.
+   `ACCEPTANCE_WAREHOUSE_ID` for the assertions and `BUNDLE_VAR_warehouse_id` for the bundle deploy.
 3. The Databricks CLI on `PATH` and authentication, either:
    - `databricks auth login --host https://<your-workspace>.cloud.databricks.com`, or
    - the same variables as `.github/workflows/deploy.yml`: `DATABRICKS_HOST`,

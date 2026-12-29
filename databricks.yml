@@ -10,7 +10,7 @@ variables:
     description: Address for job failure emails. Set with BUNDLE_VAR_alert_email.
     default: noreply@example.com
   warehouse_id:
-    description: SQL warehouse used by SQL tasks
+    description: SQL warehouse used by SQL tasks and the dashboard. Defaults to the warehouse named "Serverless Starter Warehouse". Override with BUNDLE_VAR_warehouse_id=<warehouse id>.
     lookup:
       warehouse: Serverless Starter Warehouse
 

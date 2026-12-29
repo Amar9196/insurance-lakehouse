@@ -14,7 +14,8 @@ One codebase, two bundle targets. Nothing in the pipeline code names an environm
 
 ## Create an environment
 ```bash
-python scripts/apply_sql.py <env> <warehouse_id> setup/01_unity_catalog.sql
+python scripts/apply_sql.py <env> <warehouse_id> setup/01_unity_catalog.sql setup/02_landing_external_volume.sql --landing-bucket <landing-bucket>
+# without AWS use setup/02_landing_managed_volume.sql and drop --landing-bucket
 data/generator/upload_to_volume.sh data/generated insurance_<env>
 BUNDLE_VAR_alert_email=you@example.com databricks bundle deploy -t <env>
 databricks bundle run batch_job -t <env>
@@ -23,7 +24,7 @@ databricks bundle run ml_job -t <env>
 python scripts/apply_sql.py <env> <warehouse_id> governance/02_grants.sql
 ```
 `scripts/apply_sql.py` rewrites the catalog name, the job suffix and the landing path for the chosen
-environment, and skips statements on objects that do not exist yet. Run the grants last: the analyst grants name the
+environment (`--landing-bucket` or the `LANDING_BUCKET` variable fills in the bucket name; the first-time walkthrough is [docs/GETTING_STARTED.md](GETTING_STARTED.md)), and skips statements on objects that do not exist yet. Run the grants last: the analyst grants name the
 `ops.v_*` views (created by `monitoring/01_health_views.sql`), `ml.claim_severity_metrics` and
 `gold.claim_severity_predictions` (created by the ML job), and a grant on a missing object is skipped, not applied.
 `apply_sql.py` waits for slow statements (it polls up to 10 minutes) and shows the CLI error text on failure.
