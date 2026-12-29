@@ -87,12 +87,13 @@ Streaming, an earlier run (first recorded in the README commit 4dee55a on 2026-1
 
 ### Test results
 
-These are not results of the earlier recorded batch run. Each figure names the run it belongs to. The newest acceptance run is the final-review run; the older run 2 figures are kept beside it, not overwritten.
+These are not results of the earlier recorded batch run. Each figure names the run it belongs to. The newest acceptance run is the GitHub Actions run at 9ce91a6; the final-review run and the older run 2 figures are kept beside it, not overwritten.
 
 | Tier | Result |
 |---|---|
 | Unit and static (default `pytest`) | Last local run: 292 passed, 0 skipped, 54 acceptance tests deselected; coverage 99% over 701 statements (final-review run, commit cbe0878, from the other session's report; earlier baseline 276 passed, 53 deselected, 691 statements) |
 | Acceptance tests collected, passed, failed, skipped | Final-review run against dev (commit 07d3987, report of the other session): 54 passed, 0 failed, 0 skipped in 7 min 03 s. Earlier acceptance run 2 (recorded 29 December 11:56 IST, before that commit, not tied to a commit): 53 passed, 0 failed, 0 skipped in 408.35 s (6 min 48 s) |
+| Acceptance, newest run (GitHub Actions Acceptance #2, commit 9ce91a6) | 54 collected: 51 passed, 0 failed, 3 skipped (streaming dashboard datasets, stream pipeline out of scope) in 522.21 s (8 min 42 s); the run took 10m 1s in total. Screenshots: [docs/PROJECT_GALLERY.md](docs/PROJECT_GALLERY.md) |
 | Acceptance duration | 7 min 03 s (final-review run, 07d3987). Run 2: 408.35 s (6 min 48 s) |
 | Quality checks in run 2 | The acceptance test that requires all 20 check names passed. The log prints one WARN-severity check failing: `fact_claim_policy_resolved` (1 row). Newest `ops.dq_gold_checks` read (29 Dec 16:03 IST, dev): 20 checks, 19 PASS (ERROR severity), 1 FAIL (WARN) `fact_claim_policy_resolved`, 1 of 162 rows. That table state belongs to a later batch run whose acceptance result is not recorded, not to run 2 |
 | Acceptance cost per run | Not measured |
