@@ -99,3 +99,20 @@ def test_stdout_sink_send_returns_zero_and_prints_raw(producer, capsys):
     lines = capsys.readouterr().out.splitlines()
     assert n == 0
     assert lines == ["claim-events " + json.dumps({"a": 1}), "claim-events {bad"]
+
+
+def test_producer_default_policies_dir_matches_generator_output(
+    producer, generated, monkeypatch, capsys
+):
+    # generate.py writes <out>/policies; the default must be the folder holding it
+    work = generated
+    (work / "data").mkdir(exist_ok=True)
+    link = work / "data" / "generated"
+    if not link.exists():
+        link.symlink_to(work, target_is_directory=True)
+    monkeypatch.chdir(work)
+    run_producer(
+        producer, monkeypatch, "--sink", "stdout", "--ticks", "1", "--tick-seconds", "0",
+        "--seed", "1", "--claim-prefix", "D1",
+    )
+    assert "claim-events {" in capsys.readouterr().out

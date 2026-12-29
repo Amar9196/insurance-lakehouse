@@ -35,6 +35,13 @@ def test_bundle_file_parses_and_includes_resources():
     assert b["variables"]["catalog"]["default"] == "insurance_dev"
 
 
+def test_prod_target_is_production_mode_with_explicit_root_path():
+    prod = load(ROOT / "databricks.yml")["targets"]["prod"]
+    assert prod["mode"] == "production"
+    root = "/Workspace/Shared/.bundle/${bundle.name}/${bundle.target}"
+    assert prod["workspace"]["root_path"] == root
+
+
 @pytest.mark.parametrize("path", RESOURCE_FILES, ids=lambda p: p.name)
 def test_resource_files_parse(path):
     assert "resources" in load(path)

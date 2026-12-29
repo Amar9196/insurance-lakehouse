@@ -57,3 +57,19 @@ def test_terraform_validate():
     assert init.returncode == 0, init.stdout + init.stderr
     res = subprocess.run(["terraform", "validate"], cwd=TF, capture_output=True, text=True)
     assert res.returncode == 0, res.stdout + res.stderr
+
+
+def test_kinesis_streams_are_kms_encrypted():
+    main = (TF / "main.tf").read_text()
+    block = main[main.index('resource "aws_kinesis_stream"'):]
+    block = block[: block.index("\n}")]
+    assert 'encryption_type  = "KMS"' in block
+    assert 'kms_key_id       = "alias/aws/kinesis"' in block
+
+
+def test_landing_expiry_is_a_variable_defaulting_to_14():
+    assert "days = var.landing_expiration_days" in (TF / "main.tf").read_text()
+    body = re.search(
+        r'variable "landing_expiration_days" \{(.*?)\n\}', (TF / "variables.tf").read_text(), re.S
+    ).group(1)
+    assert re.search(r"default\s*=\s*14\b", body)

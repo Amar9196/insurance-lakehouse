@@ -193,3 +193,29 @@ def test_load_policies_keeps_latest_active_version(tmp_path):
         "P4,,ACTIVE,2024-01-01\n"
     )
     assert load_policies(tmp_path) == [{"policy_id": "P2", "vehicle_id": "V2"}]
+
+
+class RaisesOnce:
+    def __init__(self, times):
+        self.times = times
+        self.calls = 0
+
+    def put_records(self, StreamName, Records):
+        self.calls += 1
+        if self.calls <= self.times:
+            raise RuntimeError("throttled")
+        return {"FailedRecordCount": 0, "Records": [{}] * len(Records)}
+
+
+def test_kinesis_sink_retries_a_raised_put_records_once():
+    ev = run(EventGenerator(POLICIES, duplicate_rate=0), ticks=1, new_claims=3, telematics=0)
+    client = RaisesOnce(times=1)
+    assert KinesisSink(client).send(ev) == 0
+    assert client.calls == 2
+
+
+def test_kinesis_sink_counts_chunk_failed_when_put_records_always_raises():
+    ev = run(EventGenerator(POLICIES, duplicate_rate=0), ticks=1, new_claims=3, telematics=0)
+    client = RaisesOnce(times=99)
+    assert KinesisSink(client).send(ev) == len(ev)
+    assert client.calls == 2
