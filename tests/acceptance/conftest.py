@@ -15,6 +15,7 @@ import pytest
 from acceptance.helpers import (
     ROOT,
     check_allowed_host,
+    check_landing,
     check_login,
     flag,
     job_ids_from_summary,
@@ -127,16 +128,7 @@ def bundle(w, catalog):
 @pytest.fixture(scope="session")
 def landing_data(w, catalog):
     """The batch job needs generated files in the landing volume."""
-    path = f"/Volumes/{catalog}/bronze/landing_vol"
-    try:
-        has_files = any(True for _ in w.files.list_directory_contents(path))
-    except Exception:  # noqa: BLE001  a missing volume is the same problem as an empty one
-        has_files = False
-    if not has_files:
-        pytest.skip(
-            f"{path} is empty: run data/generator/generate.py and "
-            "data/generator/upload_to_volume.sh first"
-        )
+    check_landing(w.files.list_directory_contents, f"/Volumes/{catalog}/bronze/landing_vol")
 
 
 def _run_or_latest(w, job_id: int):

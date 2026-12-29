@@ -36,6 +36,28 @@ def check_login(client_factory, message: str):
     return client
 
 
+def check_landing(list_dir, path: str) -> None:
+    """Require generated files in the landing volume.
+
+    An empty or missing volume skips locally and fails in strict mode. Any other error, such as
+    a permission error for the CI service principal, always fails: it is not an empty volume.
+    """
+    hint = "run data/generator/generate.py and data/generator/upload_to_volume.sh first"
+    try:
+        has_files = any(True for _ in list_dir(path))
+    except Exception as exc:  # noqa: BLE001
+        if getattr(exc, "error_code", None) == "NOT_FOUND" or type(exc).__name__ == "NotFound":
+            skip_or_fail(f"{path} does not exist: {hint}")
+            return
+        pytest.fail(
+            f"cannot list {path} ({type(exc).__name__}: {exc}). The identity running the tests "
+            "needs READ VOLUME on it (see docs/TESTING.md).",
+            pytrace=False,
+        )
+    if not has_files:
+        skip_or_fail(f"{path} is empty: {hint}")
+
+
 def _norm_host(host: str | None) -> str:
     return (host or "").strip().rstrip("/").lower()
 

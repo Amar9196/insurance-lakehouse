@@ -51,7 +51,8 @@ SDK objects and proves the marker exclusion with a `pytest --collect-only` subpr
    python data/generator/generate.py --out data/generated --days 90 --customers 5000
    data/generator/upload_to_volume.sh data/generated insurance_dev
    ```
-   The suite skips with a hint if `/Volumes/<catalog>/bronze/landing_vol` is empty.
+   The suite skips with a hint if `/Volumes/<catalog>/bronze/landing_vol` is empty (it fails
+   instead in strict mode), and fails if the volume cannot be read.
 2. A SQL warehouse named `Serverless Starter Warehouse` (the lookup in `databricks.yml`), or set
    `ACCEPTANCE_WAREHOUSE_ID`.
 3. The Databricks CLI on `PATH` and authentication, either:
@@ -111,6 +112,17 @@ Use `ACCEPTANCE_DESTROY=1` to remove it. Destroying the bundle does not drop the
 job runs only when the repository variable `DATABRICKS_HOST` is set and `DATABRICKS_ACCEPTANCE` is
 `true`, in the `dev` environment, with the same oauth-m2m secrets as `deploy.yml`.
 The `dev` workspace must already have landing data and the warehouse.
+
+The CI run executes as the GitHub service principal, which needs its own access: `USE CATALOG`,
+`READ VOLUME` on `bronze.landing_vol`, `ALL PRIVILEGES` on the schemas it writes, and `CAN USE` on
+the warehouse (adding it to the `data_engineer` group covers the catalog grants). It also deploys
+its own `[dev <service principal>]` copy of the pipelines. Lakeflow lets only one pipeline manage a
+table, so if a developer's dev pipelines already own the tables in that catalog, the CI copy cannot
+write them. Run CI acceptance against a catalog only CI deploys to (set `ACCEPTANCE_CATALOG`, a
+name ending in `_dev`), or run the suite locally as the developer who owns the dev pipelines.
+
+A permission error on the landing volume fails the run. An empty or missing volume fails it in
+strict mode (`ACCEPTANCE_REQUIRE_CREDENTIALS=1`, set by the workflow), so CI cannot pass on skips.
 
 ## Manual checks after a real run
 Two behaviours cannot be verified offline and have not been verified on a real run:

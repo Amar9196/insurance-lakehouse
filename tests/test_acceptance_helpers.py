@@ -251,3 +251,52 @@ def test_allowed_host_mismatch_fails():
 def test_allowed_host_fails_when_sdk_host_missing():
     with pytest.raises(pytest.fail.Exception):
         check_allowed_host(None, "https://dev.example.com")
+
+
+# --- landing volume check ------------------------------------------------------------------
+from acceptance.helpers import check_landing  # noqa: E402
+
+
+class NotFound(Exception):
+    error_code = "NOT_FOUND"
+
+
+class PermissionDenied(Exception):
+    error_code = "PERMISSION_DENIED"
+
+
+def _raise(exc):
+    def list_dir(_path):
+        raise exc
+
+    return list_dir
+
+
+def test_landing_with_files_passes(monkeypatch):
+    monkeypatch.setenv("ACCEPTANCE_REQUIRE_CREDENTIALS", "1")
+    check_landing(lambda _p: iter([NS(path="customers")]), "/Volumes/c/bronze/landing_vol")
+
+
+def test_landing_empty_skips_locally_and_fails_in_strict_mode(monkeypatch):
+    monkeypatch.delenv("ACCEPTANCE_REQUIRE_CREDENTIALS", raising=False)
+    with pytest.raises(pytest.skip.Exception, match="is empty"):
+        check_landing(lambda _p: iter([]), "/v")
+    monkeypatch.setenv("ACCEPTANCE_REQUIRE_CREDENTIALS", "1")
+    with pytest.raises(pytest.fail.Exception, match="is empty"):
+        check_landing(lambda _p: iter([]), "/v")
+
+
+def test_landing_missing_skips_locally_and_fails_in_strict_mode(monkeypatch):
+    monkeypatch.delenv("ACCEPTANCE_REQUIRE_CREDENTIALS", raising=False)
+    with pytest.raises(pytest.skip.Exception, match="does not exist"):
+        check_landing(_raise(NotFound("no volume")), "/v")
+    monkeypatch.setenv("ACCEPTANCE_REQUIRE_CREDENTIALS", "1")
+    with pytest.raises(pytest.fail.Exception, match="does not exist"):
+        check_landing(_raise(NotFound("no volume")), "/v")
+
+
+def test_landing_permission_error_always_fails(monkeypatch):
+    # A permission error is not an empty volume, so it must not turn into a skip.
+    monkeypatch.delenv("ACCEPTANCE_REQUIRE_CREDENTIALS", raising=False)
+    with pytest.raises(pytest.fail.Exception, match="READ VOLUME"):
+        check_landing(_raise(PermissionDenied("User does not have READ VOLUME")), "/v")
