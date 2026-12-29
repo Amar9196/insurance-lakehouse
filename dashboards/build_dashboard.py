@@ -196,11 +196,11 @@ datasets += [
                   "FROM claim_severity_predictions"]},
   {"name": "ds_metrics", "displayName": "Model evaluation",
    "queryLines": ["SELECT model_version, training_rows, baseline_cv_mae, model_cv_mae, improvement_pct ",
-                  "FROM ml.claim_severity_metrics ORDER BY trained_at DESC LIMIT 1"]},
+                  "FROM ml.claim_severity_metrics WHERE promoted IS NOT FALSE ORDER BY trained_at DESC LIMIT 1"]},
 ]
 m_layout = [{"widget": {"name": "m-header", "multilineTextboxSpec": {"lines": [
   "## Claim Severity Model\n", "\n",
-  "Gradient boosting model on claim, policy, vehicle and customer attributes, registered in Unity Catalog. Errors are 5-fold cross-validated against a baseline that always predicts the mean. Predictions below are scored on the training claims, so use the cross-validated numbers for accuracy."]}},
+  "Gradient boosting model on claim, policy, vehicle and customer attributes, registered in Unity Catalog. Errors are 5-fold cross-validated against a baseline that predicts the geometric mean (the mean on the log scale), and shown for the current champion. Predictions below are scored on the training claims, so use the cross-validated numbers for accuracy."]}},
   "position": pos(0, 0, 12, 2)}]
 m_layout += [
   dict(counter_raw("m-kpi-model", "Model CV error (MAE)", "ds_metrics", "avg(model_cv_mae)", "AVG(`model_cv_mae`)", USD), position=pos(0, 2, 3, 3)),

@@ -28,6 +28,7 @@ def test_latest_metrics_row_is_sane(w, warehouse_id, catalog, ml_ok):
     assert float(row["model_cv_mae"]) > 0
     assert float(row["baseline_cv_mae"]) > 0
     assert math.isfinite(float(row["improvement_pct"]))
+    assert row["promoted"] in ("true", "false", True, False)
     assert int(row["training_rows"]) > 0
 
 
@@ -55,7 +56,24 @@ def test_every_claim_is_scored_once(w, warehouse_id, catalog, ml_ok):
 def test_champion_alias_is_a_recorded_model_version(w, warehouse_id, catalog, ml_ok):
     # The alias may stay on an older version when promotion rejects the new one, but the champion
     # must be a version this pipeline evaluated and recorded in the metrics table.
-    version = w.registered_models.get_alias(f"{catalog}.ml.claim_severity", "champion").version
+    version = w.model_versions.get_by_alias(f"{catalog}.ml.claim_severity", "champion").version
     recorded = count(w, warehouse_id, f"{catalog}.ml.claim_severity_metrics",
                      f"model_version = '{version}'")
     assert recorded >= 1
+
+
+def test_newest_promoted_row_is_the_champion(w, warehouse_id, catalog, ml_ok):
+    latest = run_sql(
+        w, warehouse_id,
+        f"SELECT model_version, promoted FROM {catalog}.ml.claim_severity_metrics "
+        "ORDER BY trained_at DESC LIMIT 1",
+    )[0]
+    if str(latest["promoted"]).lower() != "true":
+        pytest.skip("latest run was not promoted")
+    champion = w.model_versions.get_by_alias(f"{catalog}.ml.claim_severity", "champion").version
+    newest = run_sql(
+        w, warehouse_id,
+        f"SELECT model_version FROM {catalog}.ml.claim_severity_metrics "
+        "WHERE promoted IS NOT FALSE ORDER BY trained_at DESC LIMIT 1",
+    )[0]
+    assert str(newest["model_version"]) == str(champion)

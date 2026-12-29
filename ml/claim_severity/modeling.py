@@ -45,11 +45,36 @@ def cv_scores(candidates: dict, X, y, y_raw, cv) -> dict:
     return scores
 
 
-def metrics_row(version, rows: int, scores: dict) -> tuple:
+_PARAM_TYPES = {"n_estimators": int, "max_depth": int, "learning_rate": float}
+
+
+def _recipe(run_params: dict) -> dict:
+    """GB_PARAMS overlaid with the hyperparameters logged on an MLflow run (strings cast back)."""
+    unknown = set(run_params) - set(_PARAM_TYPES) - {"rows"}
+    if unknown:
+        raise ValueError(f"unknown champion run params: {sorted(unknown)}")
+    params = dict(GB_PARAMS)
+    for key, cast in _PARAM_TYPES.items():
+        if key in run_params:
+            params[key] = cast(run_params[key])
+    return params
+
+
+def champion_estimator(run_params: dict):
+    """Untrained pipeline with the champion's recipe, built from its logged MLflow run params."""
+    return build_pipeline(GradientBoostingRegressor(**_recipe(run_params)))
+
+
+def same_recipe(run_params: dict) -> bool:
+    """True when the champion's logged hyperparameters equal the current GB_PARAMS."""
+    return _recipe(run_params) == GB_PARAMS
+
+
+def metrics_row(version, rows: int, scores: dict, promoted: bool) -> tuple:
     """The row appended to <catalog>.ml.claim_severity_metrics."""
     baseline = scores["baseline_mean"]["cv_mae"]
     model = scores["gradient_boosting"]["cv_mae"]
-    return (str(version), rows, baseline, model, 100.0 * (baseline - model) / baseline)
+    return (str(version), rows, baseline, model, 100.0 * (baseline - model) / baseline, promoted)
 
 
 def predictions_frame(df: pd.DataFrame, pred, version) -> pd.DataFrame:
