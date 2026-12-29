@@ -6,7 +6,17 @@ on:
   workflow_dispatch:
 
 jobs:
+  require-main:
+    # Fails before the prod environment approval is requested when run from any other ref.
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require main branch
+        if: ${{ github.ref != 'refs/heads/main' }}
+        run: |
+          echo "::error::Prod deploys run only from refs/heads/main (got $GITHUB_REF)."
+          exit 1
   deploy:
+    needs: require-main
     runs-on: ubuntu-latest
     if: ${{ vars.DATABRICKS_HOST != '' && vars.DATABRICKS_DEPLOY_PROD == 'true' }}
     environment: prod

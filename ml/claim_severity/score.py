@@ -16,6 +16,7 @@ parser.add_argument("--code-dir", default=os.getcwd(), help="folder that holds f
 args = parser.parse_args()
 sys.path.insert(0, args.code_dir)
 from features import FEATURE_COLUMNS, feature_sql  # noqa: E402
+from modeling import predictions_frame  # noqa: E402
 
 catalog = args.catalog
 model_name = f"{catalog}.ml.claim_severity"
@@ -27,17 +28,7 @@ model = mlflow.pyfunc.load_model(f"models:/{model_name}@champion")
 
 df = spark.sql(feature_sql(catalog)).toPandas()
 pred = np.expm1(model.predict(df[FEATURE_COLUMNS]))
-out = pd.DataFrame(
-    {
-        "claim_id": df["claim_id"],
-        "claim_type": df["claim_type"],
-        "status": df["status"],
-        "actual_amount": df["claim_amount"],
-        "predicted_amount": np.round(pred, 2),
-        "model_version": str(version),
-    }
-)
-out["abs_error"] = (out["actual_amount"] - out["predicted_amount"]).abs().round(2)
+out = predictions_frame(df, pred, version)
 out["scored_at"] = pd.Timestamp.now(tz="UTC").tz_localize(None)
 
 (

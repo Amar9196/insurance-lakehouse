@@ -1,0 +1,28 @@
+name: Acceptance
+# Manual only: deploys to dev and runs the batch and ML jobs, which spend Databricks credits.
+on:
+  workflow_dispatch:
+concurrency:
+  group: acceptance-dev
+  cancel-in-progress: false
+jobs:
+  acceptance:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    if: ${{ vars.DATABRICKS_HOST != '' && vars.DATABRICKS_ACCEPTANCE == 'true' }}
+    environment: dev
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - uses: databricks/setup-cli@main
+      - run: pip install -e ".[acceptance,dev]"
+      - run: pytest tests/acceptance -m acceptance -rs
+        env:
+          DATABRICKS_HOST: ${{ vars.DATABRICKS_HOST }}
+          DATABRICKS_AUTH_TYPE: oauth-m2m
+          ACCEPTANCE_REQUIRE_CREDENTIALS: "1"
+          ACCEPTANCE_ALLOWED_HOST: ${{ vars.DATABRICKS_HOST }}
+          DATABRICKS_CLIENT_ID: ${{ secrets.DATABRICKS_CLIENT_ID }}
+          DATABRICKS_CLIENT_SECRET: ${{ secrets.DATABRICKS_CLIENT_SECRET }}

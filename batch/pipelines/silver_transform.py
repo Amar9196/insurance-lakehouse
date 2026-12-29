@@ -168,12 +168,22 @@ def _safe(expr: str) -> str:
     return f"coalesce({expr}, false)"
 
 
+def _select_typed(df, entity: str):
+    cols = [F.expr(e).alias(c) for c, e in ENTITIES[entity]["cols"].items()]
+    return df.select(*cols, *AUDIT_COLS)
+
+
+def _failed_rules_col(rules: dict):
+    return F.filter(
+        F.array(*[F.when(~F.expr(r), F.lit(n)) for n, r in rules.items()]),
+        lambda x: x.isNotNull(),
+    )
+
+
 def _typed(entity: str):
     cfg = ENTITIES[entity]
-    cols = [F.expr(e).alias(c) for c, e in cfg["cols"].items()]
     df = (
-        spark.readStream.table(f"{CATALOG}.bronze.{entity}")  # noqa: F821
-        .select(*cols, *AUDIT_COLS)
+        _select_typed(spark.readStream.table(f"{CATALOG}.bronze.{entity}"), entity)  # noqa: F821
         .withWatermark("_ingest_ts", "1 day")
         .dropDuplicatesWithinWatermark(cfg["keys"])
     )
@@ -199,10 +209,7 @@ def _define(entity: str) -> None:
         table_properties={"quality": "quarantine"},
     )
     def _quarantine():
-        failed = F.filter(
-            F.array(*[F.when(~F.expr(r), F.lit(n)) for n, r in rules.items()]),
-            lambda x: x.isNotNull(),
-        )
+        failed = _failed_rules_col(rules)
         return (
             _typed(entity)
             .withColumn("_failed_rules", failed)

@@ -25,17 +25,7 @@ def fact_claim_event():
     )
 
 
-@dlt.table(
-    name=f"{CATALOG}.gold.mart_realtime_claims_5min",
-    comment="Claim events per 5 minute window. A window is final once the 10 minute watermark "
-    "passes, so events later than that are in fact_claim_event but not in this table.",
-    table_properties={"quality": "gold"},
-)
-def mart_realtime_claims_5min():
-    events = (
-        spark.readStream.table(f"{CATALOG}.silver.claim_events")  # noqa: F821
-        .withWatermark("event_ts", "10 minutes")
-    )
+def _five_minute_agg(events):
     return events.groupBy(F.window("event_ts", "5 minutes").alias("w")).agg(
         F.sum(F.when(F.col("event_type") == "FNOL", 1).otherwise(0)).alias("claims_opened"),
         F.sum(F.when(F.col("event_type") == "FNOL", F.col("amount")).otherwise(0)).alias(
@@ -51,6 +41,20 @@ def mart_realtime_claims_5min():
         "claims_opened", "amount_opened", "claims_approved", "claims_rejected", "claims_paid",
         "events",
     )
+
+
+@dlt.table(
+    name=f"{CATALOG}.gold.mart_realtime_claims_5min",
+    comment="Claim events per 5 minute window. A window is final once the 10 minute watermark "
+    "passes, so events later than that are in fact_claim_event but not in this table.",
+    table_properties={"quality": "gold"},
+)
+def mart_realtime_claims_5min():
+    events = (
+        spark.readStream.table(f"{CATALOG}.silver.claim_events")  # noqa: F821
+        .withWatermark("event_ts", "10 minutes")
+    )
+    return _five_minute_agg(events)
 
 
 @dlt.table(
