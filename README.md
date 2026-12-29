@@ -87,14 +87,14 @@ Streaming: about 12,000 events in a 10 minute run. Silver removed duplicates and
 
 ### Test results
 
-These are not results of the earlier recorded batch run. Acceptance run 2 was recorded on 29 December; its pass counts come from the run log. Cells marked TBD still need a source that has not been read yet.
+These are not results of the earlier recorded batch run. Each figure names the run it belongs to. The newest acceptance run is the final-review run; the older run 2 figures are kept beside it, not overwritten.
 
 | Tier | Result |
 |---|---|
-| Unit and static (default `pytest`) | Last local run: 292 passed, 0 skipped, 54 acceptance tests deselected; coverage 99% over 701 statements (self-reported in `docs/TESTING.md`, Java 17, terraform installed) |
-| Acceptance tests collected, passed, failed, skipped | Run 2, recorded 29 December: 53 passed, 0 failed, 0 skipped |
-| Acceptance duration | 408.35 s (6 min 48 s), run 2 |
-| Quality checks in run 2 | The acceptance test that requires all 20 check names passed. The log prints one WARN-severity check failing: `fact_claim_policy_resolved` (1 row). TBD: full result table (read `ops.dq_gold_checks`) |
+| Unit and static (default `pytest`) | Last local run: 292 passed, 0 skipped, 54 acceptance tests deselected; coverage 99% over 701 statements (final-review run, commit cbe0878, from the other session's report; earlier baseline 276 passed, 53 deselected, 691 statements) |
+| Acceptance tests collected, passed, failed, skipped | Final-review run against dev (commit 07d3987, report of the other session): 54 passed, 0 failed, 0 skipped in 7 min 03 s. Earlier acceptance run 2 (recorded 29 December 11:56 IST, before that commit, not tied to a commit): 53 passed, 0 failed, 0 skipped in 408.35 s (6 min 48 s) |
+| Acceptance duration | 7 min 03 s (final-review run, 07d3987). Run 2: 408.35 s (6 min 48 s) |
+| Quality checks in run 2 | The acceptance test that requires all 20 check names passed. The log prints one WARN-severity check failing: `fact_claim_policy_resolved` (1 row). Newest `ops.dq_gold_checks` read (29 Dec 16:03 IST, dev): 20 checks, 19 PASS (ERROR severity), 1 FAIL (WARN) `fact_claim_policy_resolved`, 1 of 162 rows. That table state belongs to a later batch run whose acceptance result is not recorded, not to run 2 |
 | Acceptance cost per run | Not measured |
 
 ## Screenshots

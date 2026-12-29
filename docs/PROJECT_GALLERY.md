@@ -158,16 +158,16 @@ Text outline only. No test screenshots have been captured yet. They are taken af
 
 **Design (not a recorded result).** Three tiers: unit tests (pure Python and local Spark, no credentials), static infrastructure and configuration checks (Terraform `fmt` and `validate`, `bundle validate` for dev and prod), and a live acceptance suite on the `dev` workspace. The acceptance suite is manual only. It runs one `batch_job` and one `ml_job`, then checks job state, 12 Gold tables, the 20 Gold quality checks, ML metrics and predictions, and 11 dashboard queries. Streaming and prod are out of scope. Flowcharts are in [DESIGN.md](DESIGN.md) sections 7, 10 and 11, and commands are in [TESTING.md](TESTING.md).
 
-**Results.** Acceptance run 2, recorded 29 December: 53 passed, 0 failed, 0 skipped in 408.35 s (6 min 48 s). The log prints one WARN-severity check failing, `fact_claim_policy_resolved` (1 row); the acceptance test that requires all 20 check names passed. TBD: the full 20-check result table. Acceptance cost per run: not measured. Unit result: 276 passed with 53 acceptance tests deselected, measured at commit f1f65a5 in the final-review plan (may change after that session's changes). Coverage (99% over 691 statements in `docs/TESTING.md`) is self-reported and unverified.
+**Results.** Final-review run against dev (commit 07d3987, report of the other session): 54 passed, 0 failed, 0 skipped in 7 min 03 s. Earlier run 2 (29 December 11:56 IST, no commit tied): 53 passed, 0 failed, 0 skipped in 408.35 s (6 min 48 s). Newest `ops.dq_gold_checks` read (29 Dec 16:03 IST, dev): 20 checks, 19 pass, 1 WARN fail (`fact_claim_policy_resolved`, 1 of 162 rows); the acceptance test requires all 20 check names. Acceptance cost per run: not measured. Unit result: 292 passed, 0 skipped, 54 acceptance tests deselected, coverage 99% over 701 statements (final-review run, commit cbe0878). Earlier baseline: 276 passed, 53 deselected, 691 statements (f1f65a5).
 
 Screenshots to capture later:
 
-1. Terminal `pytest --cov --cov-report=term-missing` summary (unit and static tier: passed, skipped, coverage). TBD: a terminal capture of a coverage run.
+1. Terminal `pytest --cov --cov-report=term-missing` summary (unit and static tier: passed, skipped, coverage). Needs the user's screenshot (terminal capture); the numbers are in the Results paragraph.
 2. GitHub Actions `CI` run showing the `python`, `terraform` and `bundle` jobs.
 3. GitHub Actions `Acceptance` run summary (manual run on the `dev` environment, with the `-rs` skip reasons).
 4. GitHub Actions `Deploy (prod)` run or workflow page showing the `require-main` job and the `prod` environment approval (optional).
 5. Dashboard overview page with the quality table showing all 20 checks. This replaces `dashboard_overview_quality.png`, which shows the older 8-row table and appears in section 1 of this gallery.
 6. `ops.dq_gold_checks` query result (20 rows, with the WARN row).
 7. Batch job run with the `dq_gate` task for the run that the acceptance suite started.
-8. MLflow experiment run and the `ml.claim_severity_metrics` table (CV MAE, baseline MAE, `promoted`, champion alias). TBD: needs the ML task's `ml.claim_severity_metrics` rows from a fresh run (champion version, MAE, improvement not yet read).
+8. MLflow experiment run and the `ml.claim_severity_metrics` table (CV MAE, baseline MAE, `promoted`, champion alias). Measured 29 Dec (dev): champion alias is version 7 (trained 16:04 IST), 159 training rows, baseline CV MAE 2581.30, model CV MAE 2232.22, 13.52% lower, promoted. Version 6 differed (2302.87 vs 2590.92, 11.1%) and is not the champion. Screenshot itself still needed from the user.
 9. Unity Catalog model page showing the `champion` alias.
