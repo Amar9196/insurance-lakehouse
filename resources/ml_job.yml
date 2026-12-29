@@ -11,7 +11,7 @@ resources:
           spec:
             environment_version: "3"
             dependencies:
-              - scikit-learn
+              - scikit-learn>=1.4
       tasks:
         - task_key: train
           environment_key: ml

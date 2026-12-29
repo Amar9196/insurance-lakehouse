@@ -13,6 +13,7 @@ from insurance_lakehouse.events.generator import RAW_KEY, Event
 def encode(payload: dict) -> str:
     return payload[RAW_KEY] if RAW_KEY in payload else json.dumps(payload)
 
+
 KINESIS_BATCH_LIMIT = 500
 
 

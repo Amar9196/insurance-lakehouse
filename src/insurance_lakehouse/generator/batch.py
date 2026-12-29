@@ -229,7 +229,7 @@ class _World:
     def dirty(self, entity: str, rows: list[dict]) -> list[dict]:
         """Inject duplicates, nulls and invalid values at the configured rate."""
         out = list(rows)
-        for row in rows:
+        for i, row in enumerate(rows):
             if self.rng.random() >= self.cfg.dirty_rate:
                 continue
             kind = self.rng.choice(["duplicate", "null", "invalid"])
@@ -252,7 +252,7 @@ class _World:
                     bad["year"] = 1850
                 else:
                     bad["amount"] = -abs(float(bad["amount"]))
-            out[out.index(row)] = bad
+            out[i] = bad  # out[:len(rows)] stays aligned with rows; duplicates are appended
         return out
 
 

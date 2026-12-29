@@ -80,3 +80,19 @@ def test_landing_expiry_is_a_variable_defaulting_to_14():
         r'variable "landing_expiration_days" \{(.*?)\n\}', (TF / "variables.tf").read_text(), re.S
     ).group(1)
     assert re.search(r"default\s*=\s*14\b", body)
+
+
+def test_kinesis_policy_scopes_actions_to_what_they_support():
+    main = (TF / "main.tf").read_text()
+    policy = main[main.index('data "aws_iam_policy_document" "kinesis_access"'):]
+    policy = policy[: policy.index('resource "aws_iam_role_policy"')]
+    statements = re.findall(r"statement \{(.*?)\n  \}", policy, re.S)
+    by_action = {}
+    for body in statements:
+        actions = re.findall(r'"(kinesis:\w+)"', body)
+        resources = re.search(r"resources\s*=\s*(.*)", body).group(1)
+        for action in actions:
+            by_action[action] = resources
+    assert by_action["kinesis:ListStreams"].strip() == '["*"]'
+    assert "/consumer/*" in by_action["kinesis:SubscribeToShard"]
+    assert "s.arn]" in by_action["kinesis:GetRecords"]

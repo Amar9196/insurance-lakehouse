@@ -117,6 +117,8 @@ def _define(name: str) -> None:
         comment=f"Validated and deduplicated {name}.",
         table_properties={"quality": "silver"},
     )
+    # The explicit filter in the query is the real gate. The expectation repeats the rules so the
+    # pipeline UI shows a per-rule metric; with the filter first, its drop counts stay near zero.
     @dlt.expect_all_or_drop(rules)
     def _silver():
         passes = _passes_expr(rules)

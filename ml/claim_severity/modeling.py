@@ -15,6 +15,16 @@ from sklearn.preprocessing import OneHotEncoder
 GB_PARAMS = {"n_estimators": 150, "max_depth": 2, "learning_rate": 0.05, "random_state": 7}
 
 
+def require_training_rows(n_rows: int, n_splits: int) -> None:
+    """Fail with a clear message when there are too few claims to cross-validate."""
+    if n_rows < n_splits:
+        raise ValueError(
+            f"{n_rows} training rows is fewer than the {n_splits} cross-validation folds. "
+            "Run the batch job first so gold.fact_claim has claims that join to their policy, "
+            "vehicle, agent and customer."
+        )
+
+
 def build_pipeline(estimator):
     prep = ColumnTransformer(
         [
@@ -63,6 +73,11 @@ def _recipe(run_params: dict) -> dict:
 def champion_estimator(run_params: dict):
     """Untrained pipeline with the champion's recipe, built from its logged MLflow run params."""
     return build_pipeline(GradientBoostingRegressor(**_recipe(run_params)))
+
+
+def logged_params(rows: int) -> dict:
+    """Hyperparameters logged on the MLflow run. `_recipe` reads exactly these keys back."""
+    return {**{key: GB_PARAMS[key] for key in _PARAM_TYPES}, "rows": rows}
 
 
 def same_recipe(run_params: dict) -> bool:

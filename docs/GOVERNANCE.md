@@ -4,7 +4,7 @@
 | Principal | Access |
 |---|---|
 | `data_engineer` | All privileges on bronze, silver, gold, ops, ref and ml |
-| `analyst` | Read on Gold. Customers only through `gold.dim_customer_masked`. Read on `ops.dq_gold_checks`, the `ops.v_*` health views and `ml.claim_severity_metrics`, which the dashboard needs. No bronze, silver or quarantine tables. |
+| `analyst` | Read on the Gold facts, dimensions and marts listed in `governance/02_grants.sql`. Customers only through `gold.dim_customer_masked`. Read on `ops.dq_gold_checks`, the `ops.v_*` health views and `ml.claim_severity_metrics`, which the dashboard needs. No bronze, silver or quarantine tables. |
 
 ## PII masking
 `gold.dim_customer_masked` hides personal fields from everyone outside `data_engineer` and workspace admins.
@@ -12,7 +12,7 @@
 | Column | Analyst sees | Data engineer sees |
 |---|---|---|
 | first_name, last_name, address | `***` | real value |
-| email | `***@example.com` | real value |
+| email | `***` plus the original `@domain` | real value |
 | dob | first day of the birth year | real value |
 | zip | first 3 digits plus `**` | real value |
 
