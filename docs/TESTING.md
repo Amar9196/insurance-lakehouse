@@ -84,7 +84,7 @@ The suite starts one batch job run and one ML job run per session and every test
 | File | Checks |
 | --- | --- |
 | `test_batch_job.py` | `batch_job` result is SUCCESS and tasks `bronze`, `silver`, `gold`, `dq_gate` are all SUCCESS. |
-| `test_gold_quality.py` | `ops.dq_gold_checks` has no row with `status = 'FAIL' AND severity = 'ERROR'` (the predicate of `batch/jobs/dq_gate.sql`); all 20 check names exist; WARN failures are printed, not failed (that test asserts nothing). |
+| `test_gold_quality.py` | `ops.dq_gold_checks` has no row with `status = 'FAIL' AND severity = 'ERROR'` (the predicate of `batch/jobs/dq_gate.sql`); all 20 check names exist; only `fact_claim_policy_resolved` has WARN severity; a failing WARN check is printed and must be that one (a WARN failure never fails the job). |
 | `test_gold_tables.py` | 12 gold tables are non-empty; `dim_coverage` = 5; `dim_date` = 1826; current `dim_customer`, current `dim_policy` and `fact_claim` counts inside the generator ranges; current `dim_customer` equal to distinct `silver.customers`; `fact_claim` equals distinct `silver.claims`; `sum(mart_claim_severity.claim_count)` equals `count(fact_claim)`, and the same for `mart_claim_frequency` and for `mart_loss_ratio` against non-REJECTED claims; quarantine share below 10% per entity (generator dirty rate is 1%). |
 | `test_ml_job.py` | `train` and `score` SUCCESS; `ml.claim_severity_metrics` grows by exactly 1; newest row has `model_cv_mae > 0`, `baseline_cv_mae > 0`, finite `improvement_pct` and a boolean `promoted`; when the latest run promoted, the newest `promoted IS NOT FALSE` row is the champion version; `max(scored_at)` of `gold.claim_severity_predictions` is later than before the run; predictions count equals the `feature_sql` row count with unique `claim_id`; alias `champion` points at a version that has a row in the metrics table (it can stay on an older version when promotion rejects the new model). |
 | `test_dashboard_queries.py` | Each of the 11 dataset queries in `dashboards/insurance_kpis.lvdash.json` runs on the warehouse with catalog and schema `gold`, as in `resources/dashboard.yml`. Batch and ML datasets (`ds_loss`, `ds_freq`, `ds_sev`, `ds_dq`, `ds_pred`, `ds_metrics`) must return at least one row. `ds_health` and `ds_jobruns` only have to execute and may return zero rows, because they read monitoring views and job history that can legitimately be empty (they skip when the monitoring views are missing). Streaming datasets skip when their tables are missing. |
@@ -98,9 +98,7 @@ The stream job and pipeline are out of scope (they need Kinesis and cost about $
 5. `ml_run`: records the metrics row count and `max(scored_at)`, runs `ml_job`, which appends a metrics row and rewrites the predictions table.
 6. ML tests compare to the recorded values. Dashboard tests run each dataset query wrapped as `SELECT * FROM (<query>) LIMIT 5`.
 7. Teardown destroys the bundle only when `ACCEPTANCE_DESTROY=1`.
-Not run here: the suite needs a live workspace and AWS, which this environment lacks. Only the
-offline checks were run: `python -m compileall tests/acceptance`, `ruff check .`, default `pytest`
-(acceptance deselected), `pytest tests/acceptance -m acceptance -rs` (all skipped with the message).
+Last acceptance run against the dev target (deploy, `batch_job`, `ml_job`): 54 passed, 0 skipped, about 7 minutes, command `ACCEPTANCE_REQUIRE_CREDENTIALS=1 pytest tests/acceptance -m acceptance -rs`.
 ### Cost and cleanup
 One run starts the three batch pipelines and an ML training, which use Databricks credits (the
 batch job is incremental, the ML job is small). Nothing is dropped after a run, because the tests
@@ -135,7 +133,7 @@ Record what you find here and in the README limitations.
 
 The report only lists importable modules. `kinesis_probe.py`, `train.py` and `score.py` cannot be
 imported without a live workspace, so coverage never sees them and the total does not include them.
-Last local run (Java 17, pyspark): 99% over 691 statements, 274 passed, 2 skipped (terraform), 53 acceptance tests deselected.
+Last local run (Java 17, pyspark, terraform installed): 99% over 701 statements, 292 passed, 0 skipped, 54 acceptance tests deselected.
 
 Note on the manual workflow: `workflow_dispatch` can run from any branch with the `dev` environment's
 secrets. Configure required reviewers or a branch policy on the `dev` GitHub environment.

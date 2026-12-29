@@ -208,7 +208,7 @@ flowchart LR
     PR --> L["ruff lint"]
     PR --> T["pytest"]
     PR --> BV["bundle validate"]
-        PR --> TP["terraform fmt + validate"]
+    PR --> TP["terraform fmt + validate"]
     L --> OK{"All pass?"}
     T --> OK
     BV --> OK
@@ -228,7 +228,7 @@ Three jobs run the platform. The batch job executes four tasks in order: bronze,
 
 ```mermaid
 flowchart LR
-    subgraph subgraph JB["Batch Job"]
+    subgraph JB["Batch Job"]
         direction LR
         b1["bronze"] --> b2["silver"] --> b3["gold<br/>(incl. marts)"] --> b4["dq_gate"]
     end
@@ -246,6 +246,7 @@ flowchart LR
 The ML job (`resources/ml_job.yml`) has two tasks. `train` (`ml/claim_severity/train.py`) fits a gradient boosting model on log claim amount, measures 5-fold cross-validated MAE, and compares it with a baseline that predicts the geometric mean. It registers the model in Unity Catalog and writes the evaluation, including a `promoted` flag, to `ml.claim_severity_metrics`. The new version gets the `champion` alias only if it beats the baseline and either no champion exists, its cross-validated MAE is strictly lower than the champion's re-scored on the same folds with today's data, or the champion was trained with identical settings (then it is refreshed on newer data). The dashboard shows the newest row that was not rejected. `score` loads the champion and writes `gold.claim_severity_predictions`.
 
 Monitoring views in `monitoring/01_health_views.sql` read Databricks system tables and publish `ops.v_pipeline_updates`, `ops.v_job_runs`, and `ops.v_pipeline_health_daily` for run status and duration.
+
 ```mermaid
 flowchart LR
     G[("Gold features")] --> TR["train"]

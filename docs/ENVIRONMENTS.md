@@ -51,9 +51,9 @@ These settings live in GitHub and Databricks, so no code change enforces them. C
    deployed code (a `/Workspace/Shared` path would be writable by every workspace user). It
    does not set `run_as` or `permissions`, because they name workspace principals. Add a `run_as` service
    principal and a `permissions` list for the prod target in `databricks.yml` before the first prod deploy.
-4. **Validate prod once**: `databricks bundle validate -t prod` has not been run against a real workspace
-   from this repository. CI now runs it on every pull request once Databricks credentials exist; run it
-   once by hand first.
+4. **Validate prod**: `databricks bundle validate -t prod` passes with no warnings against the dev
+   workspace (validate only; nothing was deployed). CI runs it on every pull request once Databricks
+   credentials exist. A prod deploy has not been run from this repository.
 5. **Groups**: the prod catalog reuses the account-level groups `data_engineer` and `analyst` from dev.
    `data_engineer` therefore sees unmasked PII in prod. Separate prod groups need new groups in the account
    console and a per-environment group name in `apply_sql.render`; neither is done. Decide this before
