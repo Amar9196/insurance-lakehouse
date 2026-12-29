@@ -125,3 +125,17 @@ def test_fraud_alert_ids_are_deterministic_and_distinct(spark, sg):
     assert first == second
     ids = [a for _, a in first]
     assert len(set(ids)) == 3 and all(len(i) == 64 for i in ids)
+
+
+def test_mart_wrapper_delegates_to_five_minute_agg(spark, sg, monkeypatch):
+    received = []
+
+    def fake_agg(events):
+        received.append(events)
+        return "agg"
+
+    monkeypatch.setattr(sg.module, "_five_minute_agg", fake_agg)
+    sg.spark.readStream.calls.clear()
+    out = sg.dlt.tables["insurance_dev.gold.mart_realtime_claims_5min"]["fn"]()
+    assert out == "agg"
+    assert received == [sg.spark.readStream]

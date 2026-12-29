@@ -186,3 +186,23 @@ def test_silver_table_function_returns_typed_stream(spark, silver):
     stream.calls.clear()
     silver.dlt.tables["insurance_dev.silver.agents"]["fn"]()
     assert stream.args_of("table") == [("insurance_dev.bronze.agents",)]
+
+
+def test_wrappers_call_the_extracted_helpers(spark, silver, monkeypatch):
+    seen = {}
+
+    def fake_select_typed(df, entity):
+        seen["select_typed"] = entity
+        return df
+
+    def fake_failed_rules_col(rules):
+        seen["failed_rules"] = set(rules)
+        return "sentinel"
+
+    monkeypatch.setattr(silver.module, "_select_typed", fake_select_typed)
+    monkeypatch.setattr(silver.module, "_failed_rules_col", fake_failed_rules_col)
+    silver.dlt.tables["insurance_dev.silver.agents"]["fn"]()
+    assert seen["select_typed"] == "agents"
+    silver.dlt.tables["insurance_dev.ops.quarantine_agents"]["fn"]()
+    assert seen["failed_rules"] == set(silver.ENTITIES["agents"]["rules"])
+    assert silver.spark.readStream.args_of("withColumn")[-1] == ("_failed_rules", "sentinel")

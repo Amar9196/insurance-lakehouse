@@ -157,3 +157,27 @@ def test_quarantine_wrapper_keeps_failing_rows_without_dedup(spark, ss):
     assert stream.args_of("table") == [("insurance_dev.bronze.stream_telematics_events",)]
     assert stream.args_of("dropDuplicatesWithinWatermark") == []
     assert stream.args_of("withColumn")[-1][0] == "_failed_rules"
+
+
+def test_wrappers_call_the_extracted_helpers(spark, ss, monkeypatch):
+    seen = {}
+
+    def fake_passes(rules):
+        seen["passes"] = set(rules)
+        return "passes-sentinel"
+
+    def fake_failed(rules):
+        seen["failed"] = set(rules)
+        return "failed-sentinel"
+
+    monkeypatch.setattr(ss.module, "_passes_expr", fake_passes)
+    monkeypatch.setattr(ss.module, "_failed_rules_col", fake_failed)
+    stream = ss.spark.readStream
+    stream.calls.clear()
+    ss.dlt.tables["insurance_dev.silver.claim_events"]["fn"]()
+    assert stream.args_of("filter") == [("passes-sentinel",)]
+    assert seen["passes"] == set(ss.EVENTS["claim_events"]["rules"])
+    stream.calls.clear()
+    ss.dlt.tables["insurance_dev.ops.quarantine_claim_events"]["fn"]()
+    assert ("_failed_rules", "failed-sentinel") in stream.args_of("withColumn")
+    assert seen["failed"] == set(ss.EVENTS["claim_events"]["rules"])

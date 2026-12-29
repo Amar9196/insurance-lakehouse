@@ -35,7 +35,9 @@ markers = [
 ]
 
 [tool.coverage.run]
-source = ["src/insurance_lakehouse", "scripts"]
+source = ["src/insurance_lakehouse", "scripts", "ml", "batch", "streaming", "dashboards"]
+# build_dashboard.py runs in a subprocess in its tests, which in-process coverage cannot see.
+omit = ["dashboards/build_dashboard.py"]
 branch = true
 
 [tool.coverage.report]
