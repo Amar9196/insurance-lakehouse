@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 250" width="800" height="500"><style>text{font-family:Helvetica,Arial,sans-serif;font-size:12px;fill:#111}.s{font-size:10.5px;fill:#333}.b{fill:#fff;stroke:#222;stroke-width:1.2}.q{fill:#f3f3f3;stroke:#222;stroke-width:1.2;stroke-dasharray:4 2}.a{stroke:#222;stroke-width:1.2;fill:none;marker-end:url(#m)}</style><defs><marker id="m" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8z" fill="#222"/></marker></defs>
+<rect width="400" height="250" fill="#fff"/>
+<rect class="b" x="5" y="20" width="70" height="50"/><text x="40" y="40" text-anchor="middle">Bronze</text><text class="s" x="40" y="55" text-anchor="middle">all strings</text>
+<rect class="b" x="95" y="20" width="80" height="50"/><text x="135" y="40" text-anchor="middle">Typed row</text><text class="s" x="135" y="55" text-anchor="middle">try_cast, trim</text>
+<rect class="b" x="195" y="20" width="85" height="50"/><text x="237" y="40" text-anchor="middle">Named rules</text><text class="s" x="237" y="55" text-anchor="middle">NULL = fail</text>
+<rect class="b" x="305" y="20" width="90" height="50"/><text x="350" y="40" text-anchor="middle">Dedup by key</text><text class="s" x="350" y="55" text-anchor="middle">1 day watermark</text>
+<rect class="b" x="305" y="105" width="90" height="50"/><text x="350" y="125" text-anchor="middle">silver.entity</text><text class="s" x="350" y="140" text-anchor="middle">passed all rules</text>
+<rect class="q" x="185" y="175" width="140" height="55"/><text x="255" y="195" text-anchor="middle" style="font-size:11px">ops.quarantine_entity</text><text class="s" x="255" y="210" text-anchor="middle">row + _failed_rules</text><text class="s" x="255" y="223" text-anchor="middle">not deduplicated</text>
+<path class="a" d="M75 45 H95"/><path class="a" d="M175 45 H195"/><path class="a" d="M280 38 H305"/><path class="a" d="M350 70 V105"/>
+<path class="a" d="M237 70 V175"/>
+<text class="s" x="230" y="165" text-anchor="end">fails at least one rule</text><text class="s" x="344" y="92" text-anchor="end">passes all</text>
+<text class="s" x="5" y="110">Validation runs before</text><text class="s" x="5" y="124">deduplication, so an invalid</text><text class="s" x="5" y="138">row cannot hide a corrected</text><text class="s" x="5" y="152">row with the same key.</text>
+</svg>
