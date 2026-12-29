@@ -112,3 +112,84 @@ def test_raw_payload_is_sent_unencoded(tmp_path):
     FileSink(tmp_path).send([Event("claim-events", "k", {"__raw__": "{not valid json"})])
     text = next((tmp_path / "claim-events").glob("*.json")).read_text()
     assert text.strip() == "{not valid json"
+
+
+def test_no_policies_raises():
+    import pytest
+
+    with pytest.raises(ValueError):
+        EventGenerator([])
+
+
+def test_encode_json_and_raw():
+    from insurance_lakehouse.events.sinks import encode
+
+    assert encode({"a": 1}) == '{"a": 1}'
+    assert encode({"__raw__": "{oops"}) == "{oops"
+
+
+def test_kinesis_sink_gives_up_after_one_retry():
+    class AlwaysFail:
+        def __init__(self):
+            self.calls = 0
+
+        def put_records(self, StreamName, Records):
+            self.calls += 1
+            errors = [{"ErrorCode": "x"}] * len(Records)
+            return {"FailedRecordCount": len(Records), "Records": errors}
+
+    ev = run(EventGenerator(POLICIES, duplicate_rate=0), ticks=1, new_claims=3, telematics=0)
+    client = AlwaysFail()
+    failed = KinesisSink(client).send(ev)
+    assert failed == len(ev)
+    assert client.calls == 2  # first attempt plus exactly one retry
+
+
+def test_kinesis_sink_chunks_at_limit():
+    from insurance_lakehouse.events.sinks import KINESIS_BATCH_LIMIT
+
+    client = FakeKinesis()
+    ev = run(EventGenerator(POLICIES, duplicate_rate=0), ticks=1, new_claims=0, telematics=1200)
+    KinesisSink(client).send(ev)
+    sizes = [n for s, n in client.calls if s == "telematics-events"]
+    assert sizes == [KINESIS_BATCH_LIMIT, KINESIS_BATCH_LIMIT, 200]
+
+
+def test_kinesis_sink_partition_key_is_event_key():
+    seen = []
+
+    class Client:
+        def put_records(self, StreamName, Records):
+            seen.extend(r["PartitionKey"] for r in Records)
+            return {"FailedRecordCount": 0, "Records": [{}] * len(Records)}
+
+    ev = run(EventGenerator(POLICIES), ticks=1, new_claims=2, telematics=0)
+    KinesisSink(Client()).send(ev)
+    assert set(seen) <= {e.key for e in ev}
+
+
+def test_file_sink_names_files_per_batch_and_stream(tmp_path):
+    sink = FileSink(tmp_path)
+    ev = run(EventGenerator(POLICIES), ticks=1, new_claims=1, telematics=1)
+    sink.send(ev)
+    sink.send(ev)
+    names = sorted(p.name for p in (tmp_path / "claim-events").glob("*.json"))
+    assert len(names) == 2
+    assert names[0].endswith("-000001.json") and names[1].endswith("-000002.json")
+    assert (tmp_path / "telematics-events").is_dir()
+
+
+def test_load_policies_keeps_latest_active_version(tmp_path):
+    from insurance_lakehouse.events import load_policies
+
+    d = tmp_path / "policies" / "ingest_date=2024-01-01"
+    d.mkdir(parents=True)
+    (d / "p.csv").write_text(
+        "policy_id,vehicle_id,status,updated_at\n"
+        "P1,V1,ACTIVE,2024-01-01\n"
+        "P1,V1,CANCELLED,2024-01-02\n"
+        "P2,V2,ACTIVE,2024-01-01\n"
+        ",V3,ACTIVE,2024-01-01\n"
+        "P4,,ACTIVE,2024-01-01\n"
+    )
+    assert load_policies(tmp_path) == [{"policy_id": "P2", "vehicle_id": "V2"}]

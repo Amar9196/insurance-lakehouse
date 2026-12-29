@@ -17,20 +17,15 @@ from mlflow.models import infer_signature
 from mlflow.tracking import MlflowClient
 from pyspark.sql import SparkSession
 from pyspark.sql import functions as F
-from sklearn.compose import ColumnTransformer
-from sklearn.dummy import DummyRegressor
-from sklearn.ensemble import GradientBoostingRegressor
-from sklearn.metrics import mean_absolute_error
-from sklearn.model_selection import KFold, cross_val_predict
-from sklearn.pipeline import Pipeline
-from sklearn.preprocessing import OneHotEncoder
+from sklearn.model_selection import KFold
 
 parser = argparse.ArgumentParser()
 parser.add_argument("--catalog", required=True)
 parser.add_argument("--code-dir", default=os.getcwd(), help="folder that holds features.py")
 args = parser.parse_args()
 sys.path.insert(0, args.code_dir)
-from features import CATEGORICAL, FEATURE_COLUMNS, NUMERIC, TARGET, feature_sql  # noqa: E402
+from features import FEATURE_COLUMNS, TARGET, feature_sql  # noqa: E402
+from modeling import build_candidates, cv_scores, metrics_row  # noqa: E402
 from promotion import is_alias_not_found, should_promote  # noqa: E402
 
 catalog = args.catalog
@@ -43,36 +38,13 @@ y = np.log1p(y_raw)
 print(f"training rows: {len(df)}")
 
 
-def pipeline(estimator):
-    prep = ColumnTransformer(
-        [
-            ("cat", OneHotEncoder(handle_unknown="ignore"), CATEGORICAL),
-            ("num", "passthrough", NUMERIC),
-        ]
-    )
-    return Pipeline([("prep", prep), ("model", estimator)])
-
-
-candidates = {
-    "baseline_mean": pipeline(DummyRegressor(strategy="mean")),
-    "gradient_boosting": pipeline(
-        GradientBoostingRegressor(n_estimators=150, max_depth=2, learning_rate=0.05, random_state=7)
-    ),
-}
+candidates = build_candidates()
 
 mlflow.set_registry_uri("databricks-uc")
 mlflow.set_experiment("/Shared/insurance-lakehouse-claim-severity")
 cv = KFold(n_splits=5, shuffle=True, random_state=7)
 
-scores = {}
-for name, est in candidates.items():
-    pred = np.expm1(cross_val_predict(est, X, y, cv=cv))
-    scores[name] = {
-        "cv_mae": float(mean_absolute_error(y_raw, pred)),
-        "cv_median_abs_error": float(np.median(np.abs(y_raw - pred))),
-    }
-    print(name, scores[name])
-
+scores = cv_scores(candidates, X, y, y_raw, cv)
 improvement = scores["baseline_mean"]["cv_mae"] - scores["gradient_boosting"]["cv_mae"]
 
 with mlflow.start_run(run_name="gradient_boosting") as run:
@@ -120,18 +92,10 @@ else:
     print(f"version {version} not promoted: it does not beat the champion and the baseline")
 
 # Keep the evaluation next to the model so the dashboard can show it.
-metrics_row = [
-    (
-        str(version),
-        len(df),
-        scores["baseline_mean"]["cv_mae"],
-        scores["gradient_boosting"]["cv_mae"],
-        100.0 * improvement / scores["baseline_mean"]["cv_mae"],
-    )
-]
+new_metrics = [metrics_row(version, len(df), scores)]
 (
     spark.createDataFrame(
-        metrics_row,
+        new_metrics,
         "model_version string, training_rows int, baseline_cv_mae double, "
         "model_cv_mae double, improvement_pct double",
     )

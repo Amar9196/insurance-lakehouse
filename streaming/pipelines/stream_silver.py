@@ -78,15 +78,28 @@ def _safe(expr: str) -> str:
     return f"coalesce({expr}, false)"
 
 
-def _parsed(name: str):
+def _parse(df, name: str):
     cfg = EVENTS[name]
-    parsed = (
-        spark.readStream.table(f"{CATALOG}.bronze.stream_{name}")  # noqa: F821
-        .withColumn("_e", F.from_json("payload", cfg["schema"]))
-        .select("payload", *KEPT, "_e.*")
+    parsed = df.withColumn("_e", F.from_json("payload", cfg["schema"])).select(
+        "payload", *KEPT, "_e.*"
     )
     cols = [F.expr(e).alias(c) for c, e in cfg["cols"].items()]
     return parsed.select(*cols, "payload", *KEPT)
+
+
+def _parsed(name: str):
+    return _parse(spark.readStream.table(f"{CATALOG}.bronze.stream_{name}"), name)  # noqa: F821
+
+
+def _passes_expr(rules: dict):
+    return F.expr(" AND ".join(f"({r})" for r in rules.values()))
+
+
+def _failed_rules_col(rules: dict):
+    return F.filter(
+        F.array(*[F.when(~F.expr(r), F.lit(n)) for n, r in rules.items()]),
+        lambda x: x.isNotNull(),
+    )
 
 
 def _define(name: str) -> None:
@@ -100,7 +113,7 @@ def _define(name: str) -> None:
     )
     @dlt.expect_all_or_drop(rules)
     def _silver():
-        passes = F.expr(" AND ".join(f"({r})" for r in rules.values()))
+        passes = _passes_expr(rules)
         return (
             _parsed(name)
             .filter(passes)
@@ -115,10 +128,7 @@ def _define(name: str) -> None:
         table_properties={"quality": "quarantine"},
     )
     def _quarantine():
-        failed = F.filter(
-            F.array(*[F.when(~F.expr(r), F.lit(n)) for n, r in rules.items()]),
-            lambda x: x.isNotNull(),
-        )
+        failed = _failed_rules_col(rules)
         return _parsed(name).withColumn("_failed_rules", failed).filter(F.size("_failed_rules") > 0)
 
 
