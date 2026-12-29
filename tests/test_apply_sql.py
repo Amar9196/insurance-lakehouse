@@ -36,7 +36,9 @@ def _fake_run(monkeypatch, status):
 
     def fake(cmd, **kw):
         calls.append(cmd)
-        return SimpleNamespace(stdout=json.dumps({"status": status}))
+        return SimpleNamespace(
+            stdout=json.dumps({"statement_id": "s1", "status": status}), returncode=0, stderr=""
+        )
 
     monkeypatch.setattr(subprocess, "run", fake)
     return calls
@@ -79,3 +81,44 @@ def test_main_runs_every_statement(monkeypatch, tmp_path, capsys):
     apply_sql.main()
     assert ran == [("SELECT 1", "wh9"), ("SELECT 2", "wh9")]
     assert "2 statements ran for dev" in capsys.readouterr().out
+
+
+def _sequence(monkeypatch, states):
+    calls = []
+    seq = iter(states)
+
+    def fake(cmd, **kw):
+        calls.append(cmd)
+        return SimpleNamespace(
+            stdout=json.dumps({"statement_id": "s1", "status": next(seq)}), returncode=0, stderr=""
+        )
+
+    monkeypatch.setattr(subprocess, "run", fake)
+    monkeypatch.setattr(apply_sql.time, "sleep", lambda s: None)
+    return calls
+
+
+def test_run_polls_until_succeeded(monkeypatch):
+    states = [{"state": "PENDING"}, {"state": "RUNNING"}, {"state": "SUCCEEDED"}]
+    calls = _sequence(monkeypatch, states)
+    apply_sql.run("SELECT 1", "wh1")
+    assert [c[2] for c in calls] == ["post", "get", "get"]
+    assert calls[1][3] == "/api/2.0/sql/statements/s1"
+
+
+def test_run_times_out_when_statement_never_finishes(monkeypatch):
+    _sequence(monkeypatch, [{"state": "RUNNING"}] * 10)
+    with pytest.raises(SystemExit) as exc:
+        apply_sql.run("SELECT 1", "wh1", max_wait=10)
+    assert "TIMED OUT" in str(exc.value)
+
+
+def test_cli_failure_surfaces_stderr(monkeypatch):
+    monkeypatch.setattr(
+        subprocess,
+        "run",
+        lambda cmd, **kw: SimpleNamespace(stdout="", returncode=1, stderr="bad token"),
+    )
+    with pytest.raises(SystemExit) as exc:
+        apply_sql.run("SELECT 1", "wh1")
+    assert "bad token" in str(exc.value)

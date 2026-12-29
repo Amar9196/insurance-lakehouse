@@ -6,11 +6,14 @@ pytest.importorskip("sklearn")
 
 from features import CATEGORICAL, FEATURE_COLUMNS, NUMERIC  # noqa: E402
 from modeling import (  # noqa: E402
+    GB_PARAMS,
     build_candidates,
     build_pipeline,
+    champion_estimator,
     cv_scores,
     metrics_row,
     predictions_frame,
+    same_recipe,
 )
 from sklearn.dummy import DummyRegressor  # noqa: E402
 from sklearn.model_selection import KFold  # noqa: E402
@@ -70,12 +73,38 @@ def test_cv_scores_returns_float_metrics(capsys):
 
 def test_metrics_row_computes_improvement_pct():
     scores = {"baseline_mean": {"cv_mae": 200.0}, "gradient_boosting": {"cv_mae": 150.0}}
-    assert metrics_row(7, 123, scores) == ("7", 123, 200.0, 150.0, 25.0)
+    assert metrics_row(7, 123, scores, True) == ("7", 123, 200.0, 150.0, 25.0, True)
 
 
 def test_metrics_row_negative_improvement_when_model_is_worse():
     scores = {"baseline_mean": {"cv_mae": 100.0}, "gradient_boosting": {"cv_mae": 110.0}}
-    assert metrics_row("1", 5, scores)[-1] == pytest.approx(-10.0)
+    assert metrics_row("1", 5, scores, False)[-2] == pytest.approx(-10.0)
+
+
+def test_metrics_row_carries_promoted_flag_last():
+    scores = {"baseline_mean": {"cv_mae": 100.0}, "gradient_boosting": {"cv_mae": 90.0}}
+    assert metrics_row(1, 5, scores, False)[-1] is False
+
+
+def test_champion_estimator_casts_logged_string_params():
+    logged = {"n_estimators": "200", "max_depth": "3", "learning_rate": "0.1", "rows": "10"}
+    est = champion_estimator(logged)
+    model = est.named_steps["model"]
+    assert (model.n_estimators, model.max_depth, model.learning_rate) == (200, 3, 0.1)
+    assert model.random_state == GB_PARAMS["random_state"]
+
+
+def test_champion_estimator_defaults_missing_keys_and_rejects_unknown():
+    assert champion_estimator({}).named_steps["model"].n_estimators == GB_PARAMS["n_estimators"]
+    with pytest.raises(ValueError):
+        champion_estimator({"subsample": "0.5"})
+
+
+def test_same_recipe_true_for_current_params_and_false_when_changed():
+    logged = {"n_estimators": "150", "max_depth": "2", "learning_rate": "0.05", "rows": "99"}
+    assert same_recipe(logged) is True
+    assert same_recipe({}) is True
+    assert same_recipe({**logged, "max_depth": "3"}) is False
 
 
 def test_predictions_frame_columns_rounding_and_abs_error():

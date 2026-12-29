@@ -117,3 +117,41 @@ def test_acceptance_runs_the_marked_suite_with_oauth_m2m():
     assert step["run"] == "pytest tests/acceptance -m acceptance -rs"
     assert step["env"]["DATABRICKS_AUTH_TYPE"] == "oauth-m2m"
     assert "secrets.DATABRICKS_CLIENT_SECRET" in step["env"]["DATABRICKS_CLIENT_SECRET"]
+
+
+def test_no_workflow_uses_a_moving_setup_cli_ref():
+    for path in WF.glob("*.yml"):
+        text = path.read_text()
+        assert "setup-cli@main" not in text, path.name
+
+
+def test_every_setup_cli_ref_is_a_commit_sha():
+    import re
+
+    for path in WF.glob("*.yml"):
+        for ref in re.findall(r"databricks/setup-cli@(\S+)", path.read_text()):
+            assert re.fullmatch(r"[0-9a-f]{40}", ref), (path.name, ref)
+
+
+@pytest.mark.parametrize("name", ["ci.yml", "deploy.yml", "deploy-prod.yml", "acceptance.yml"])
+def test_workflows_have_read_only_contents_permission(name):
+    assert load(name)["permissions"] == {"contents": "read"}
+
+
+@pytest.mark.parametrize("name", ["deploy.yml", "deploy-prod.yml"])
+def test_deploy_workflows_serialise_with_a_concurrency_group(name):
+    conc = load(name)["concurrency"]
+    assert conc["group"] and conc["cancel-in-progress"] is False
+
+
+def test_deploy_prod_fails_without_alert_email():
+    steps = load("deploy-prod.yml")["jobs"]["deploy"]["steps"]
+    guard = next(s for s in steps if "ALERT_EMAIL" in s.get("run", ""))
+    assert "exit 1" in guard["run"]
+    assert "secrets.ALERT_EMAIL" in guard["env"]["ALERT_EMAIL"]
+    validate = next(i for i, s in enumerate(steps) if "bundle validate" in s.get("run", ""))
+    assert steps.index(guard) < validate
+
+
+def test_ci_bundle_job_also_validates_prod():
+    assert "databricks bundle validate -t prod" in run_lines(load("ci.yml")["jobs"]["bundle"])

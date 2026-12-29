@@ -17,6 +17,12 @@ variable "budget_email" {
   type = string
 }
 
+variable "landing_expiration_days" {
+  description = "Days before landing files expire. A full refresh of bronze only replays files still in the bucket."
+  type        = number
+  default     = 14
+}
+
 variable "enable_kinesis" {
   description = "Create the Kinesis streams. Provisioned shards cost about $0.015 per shard-hour, so enable only while streaming."
   type        = bool

@@ -43,14 +43,14 @@ More diagrams (batch flow, streaming flow, data model, CI/CD): [docs/DESIGN.md](
 ## What it does
 
 **Batch pipeline**
-- Auto Loader ingests daily CSV files from an S3-backed Unity Catalog volume into Bronze, keeping every column as a string and capturing schema drift in a rescued data column.
-- Silver types the columns, applies quality rules, deduplicates, and sends failing rows to quarantine tables with the names of the rules they failed.
+- Auto Loader ingests daily CSV files from an S3-backed Unity Catalog volume into Bronze, keeping every column as a string. New source columns arrive as new Bronze columns; Silver ignores them because it selects fixed columns.
+- Silver types the columns, applies quality rules, deduplicates the rows that pass, and sends failing rows to quarantine tables with the names of the rules they failed.
 - Gold holds SCD Type 2 customer and policy dimensions (AUTO CDC), claim and premium facts, and KPI marts for loss ratio, claim frequency and claim severity.
 - A Lakeflow Job runs Bronze, Silver, Gold and a data quality gate. The gate stops the run if any ERROR-level check fails.
 
 **Streaming pipeline**
-- Claim lifecycle and telematics events flow through Kinesis into Bronze, then Silver (schema enforcement, 10-minute watermark, deduplication by `event_id`, quarantine for malformed events).
-- Gold has an append-only claim event fact, 5-minute window KPIs, and fraud alerts: repeated first notice of loss within 24 hours, claims far above the coverage average from batch history, and telematics anomalies.
+- Claim lifecycle and telematics events flow through Kinesis into Bronze, then Silver (schema enforcement, validation, then a 10-minute watermark and deduplication by `event_id`; malformed events and events more than 5 minutes in the future go to quarantine).
+- Gold has an append-only claim event fact, 5-minute window KPIs, and fraud alerts: repeated first notice of loss within 24 hours, claims far above the coverage average (the only rule that uses batch history), and telematics anomalies.
 
 **Governance**
 - Unity Catalog with `data_engineer` and `analyst` groups. Analysts read Gold only, and read customers through a masked view that hides names, address, email, date of birth and zip. See [docs/GOVERNANCE.md](docs/GOVERNANCE.md).
@@ -61,7 +61,7 @@ Batch: 90 days, about 10,800 customer records, 10,500 policy records and 317 cla
 
 | Check | Result |
 |---|---|
-| Bronze to Silver reconciliation | Rows = Silver + quarantine + removed duplicates |
+| Volume and quarantine share | Key Gold tables are not empty; no entity has more than half of its validated rows in quarantine |
 | SCD2 continuity (customer, policy) | Pass |
 | One current version per customer and policy | Pass |
 | Loss ratio, Jan to Mar | 0.64, 0.68, 0.59 |
@@ -90,11 +90,15 @@ More screenshots with explanations: [docs/PROJECT_GALLERY.md](docs/PROJECT_GALLE
 ├── data/generator/         Batch data generator and upload script
 ├── dashboards/             AI/BI dashboard definition and generator
 ├── governance/             PII masking and grants
+├── ml/claim_severity/      Claim severity training, scoring and promotion logic
+├── monitoring/             Health views over Databricks system tables
+├── scripts/                apply_sql.py: apply SQL files to an environment
 ├── infra/terraform/        AWS infrastructure
 ├── resources/              Databricks Asset Bundle resources
 ├── setup/                  Unity Catalog setup SQL
-├── docs/                   Design, AWS setup, governance
-└── .github/workflows/      CI and deploy
+├── tests/                  Unit tests, and tests/acceptance for a live workspace
+├── docs/                   Design, AWS setup, governance, testing, environments
+└── .github/workflows/      CI, deploy (dev), deploy-prod, acceptance
 ```
 
 ## Run it
@@ -138,9 +142,11 @@ databricks bundle run stream_pipeline -t dev
 `ml/claim_severity/` trains a gradient boosting model that predicts the amount of a claim from claim,
 policy, vehicle and customer attributes. The `insurance-ml-severity` job trains and scores in two tasks:
 
-1. `train`: reads features from Gold, compares the model with a mean-prediction baseline using 5-fold
-   cross-validation, logs the run to MLflow, registers the model in Unity Catalog
-   (`<catalog>.ml.claim_severity`) and moves the `champion` alias to the new version when it beats the baseline.
+1. `train`: reads features from Gold, compares the model with a baseline (the geometric mean of claim amounts, which is the mean on log scale)
+   using 5-fold cross-validation, logs the run to MLflow and registers the model in Unity Catalog
+   (`<catalog>.ml.claim_severity`). It moves the `champion` alias to the new version when the version beats the
+   baseline and the current champion, both measured on the same folds with today's data (a champion with the
+   same settings is refreshed on newer data). The metrics table records whether each run was promoted.
 2. `score`: loads the `champion` version and writes `gold.claim_severity_predictions`.
 
 On the sample data the model's cross-validated mean absolute error is $2,232 against $2,581 for the baseline
@@ -179,14 +185,16 @@ BUNDLE_VAR_alert_email=you@example.com databricks bundle deploy -t dev
 
 - Data is synthetic. The generator uses fixed distributions, not a real insurer's data.
 - Fraud alerts refresh on each pipeline run. Per-event alerting would need a stateful streaming job.
-- Window KPIs exclude events later than the 10 minute watermark. Those events remain in the event fact.
-- The dashboard and pipelines target a development bundle target only.
+- Window KPIs exclude events later than the 10 minute watermark. Silver's deduplication may also drop events older than the watermark, so whether late events reach `fact_claim_event` has not been verified on a real run. See the reconciliation steps in [docs/TESTING.md](docs/TESTING.md).
+- `_rescued_data` is not inspected anywhere; schema drift is handled only by adding Bronze columns.
+- The `prod` bundle target is configured but has no `run_as` or `permissions` yet and shares the dev account groups. See [docs/ENVIRONMENTS.md](docs/ENVIRONMENTS.md).
+- The streaming job is one triggered task every 15 minutes and is paused by default. The batch generator uses Faker only; `data/sample` is empty.
 
 ## Teardown
 
 ```bash
 cd infra/terraform && terraform destroy
-databricks bundle destroy -t dev
+databricks bundle destroy -t dev      # and -t prod if it was deployed
 ```
 Then delete the external locations and storage credentials in Catalog Explorer, remove the IAM roles
 Databricks created, and cancel the Databricks plan.

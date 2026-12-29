@@ -1,6 +1,8 @@
 """Champion promotion rules for the claim severity model. Pure functions, no MLflow or Spark."""
 from __future__ import annotations
 
+import math
+
 
 def is_alias_not_found(exc: Exception) -> bool:
     """True only for MLflow's 'alias or model not found' error (RESOURCE_DOES_NOT_EXIST).
@@ -16,16 +18,24 @@ def should_promote(
     champion_cv_mae: float | None,
     has_champion: bool,
     baseline_cv_mae: float | None = None,
+    same_recipe: bool = False,
 ) -> bool:
-    """Promote when no champion exists, or when the candidate is strictly better.
+    """Promote when the candidate is usable and better than the champion (or there is none).
 
-    With a champion, the candidate must have a lower cv_mae than the champion's own cv_mae and,
-    when a baseline is given, a lower cv_mae than the baseline.
+    A non-finite candidate MAE (NaN or inf) is never promoted. A non-finite champion MAE counts as
+    "no usable champion". A candidate must beat the baseline when one is given. With a champion
+    the candidate needs a strictly lower cv_mae, except when `same_recipe` is True: the champion
+    was re-scored on the same folds with the same hyperparameters, so the two tie by construction
+    and the candidate is promoted to refresh the model on newer data.
     """
-    if not has_champion:
-        return True
-    if champion_cv_mae is None:
+    if has_champion and champion_cv_mae is None:
         raise ValueError("champion_cv_mae is required when a champion exists")
+    if not math.isfinite(new_cv_mae):
+        return False
     if baseline_cv_mae is not None and new_cv_mae >= baseline_cv_mae:
         return False
+    if not has_champion or not math.isfinite(champion_cv_mae):
+        return True
+    if same_recipe:
+        return True
     return new_cv_mae < champion_cv_mae

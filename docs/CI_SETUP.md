@@ -20,6 +20,14 @@ repository has Databricks credentials.
    | Variable (optional) | `DATABRICKS_DEPLOY` | `true` to enable deploy on merge to `main` |
    | Variable (optional) | `DATABRICKS_ACCEPTANCE` | `true` to allow the manual `Acceptance` workflow (runs jobs, costs credits; see `docs/TESTING.md`) |
 
+## Prod deployment
+`deploy-prod.yml` runs in the GitHub environment `prod`. Create it under Settings > Environments with
+deployment branches limited to `main`, required reviewers, and the environment secrets
+`DATABRICKS_CLIENT_ID`, `DATABRICKS_CLIENT_SECRET` (a prod service principal) and `ALERT_EMAIL`.
+Environment secrets override repository secrets of the same name, so the dev service principal above stays
+at repository level and cannot deploy to prod. Enable the job with the variable `DATABRICKS_DEPLOY_PROD=true`.
+Other prod settings are in `docs/ENVIRONMENTS.md`. The workflows pin `databricks/setup-cli` to a release commit.
+
 ## Notes
 - Validation needs only read access. Deployment creates its own copy of the pipelines, jobs and
   dashboard under the service principal, named `[dev github-ci] ...`. Leave `DATABRICKS_DEPLOY`

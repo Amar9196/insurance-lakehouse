@@ -17,7 +17,10 @@ KINESIS_BATCH_LIMIT = 500
 
 
 class KinesisSink:
-    """Sends events to Kinesis Data Streams with PutRecords, retrying failed records once."""
+    """Sends events to Kinesis Data Streams with PutRecords, retrying failed records once.
+
+    A PutRecords call that raises counts its whole chunk as failed after one retry.
+    """
 
     def __init__(self, client):
         self.client = client
@@ -38,7 +41,10 @@ class KinesisSink:
         records = [
             {"Data": encode(e.payload).encode(), "PartitionKey": e.key} for e in chunk
         ]
-        resp = self.client.put_records(StreamName=stream, Records=records)
+        try:
+            resp = self.client.put_records(StreamName=stream, Records=records)
+        except Exception:  # botocore is not imported here; treat any client error alike
+            return self._put(stream, chunk, retry=False) if retry else len(chunk)
         if not resp.get("FailedRecordCount"):
             return 0
         failed = [c for c, r in zip(chunk, resp["Records"], strict=True) if "ErrorCode" in r]

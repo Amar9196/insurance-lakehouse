@@ -3,8 +3,9 @@
 Bounds follow the generator (data/generator/generate.py). Tune the customer range to the run
 with the ACCEPTANCE_* range variables.
 
-Defaults match the documented run: `generate.py --days 30 --customers 5000` (new-per-day 10,
-one policy and one vehicle per customer, claim rate 0.12 per policy-year, so about 50-60 claims).
+Defaults match the documented run: `generate.py --days 90 --customers 5000`. A live run of that
+command gave 5867 current customers, 5879 current policies and 162 claims, so the ranges are
+5500-6300 for customers and policies and 10-500 for claims.
 """
 import os
 
@@ -42,8 +43,8 @@ def _bounds(prefix: str, low: int, high: int) -> tuple[int, int]:
     return (int(os.environ.get(f"ACCEPTANCE_MIN_{prefix}", low)),
             int(os.environ.get(f"ACCEPTANCE_MAX_{prefix}", high)))
 @pytest.mark.parametrize(("table", "where", "prefix", "low", "high"), [
-    ("dim_customer", "is_current", "CUSTOMERS", 5000, 5300),
-    ("dim_policy", "is_current", "POLICIES", 5000, 5300),
+    ("dim_customer", "is_current", "CUSTOMERS", 5500, 6300),
+    ("dim_policy", "is_current", "POLICIES", 5500, 6300),
     ("fact_claim", "", "CLAIMS", 10, 500),
 ])
 def test_row_counts_within_generator_range(
@@ -70,6 +71,19 @@ def test_severity_mart_accounts_for_every_claim(w, warehouse_id, catalog):
     total = scalar(w, warehouse_id,
                    f"SELECT sum(claim_count) FROM {catalog}.gold.mart_claim_severity")
     assert int(total) == count(w, warehouse_id, f"{catalog}.gold.fact_claim")
+
+
+def test_frequency_mart_accounts_for_every_claim(w, warehouse_id, catalog):
+    total = scalar(w, warehouse_id,
+                   f"SELECT sum(claim_count) FROM {catalog}.gold.mart_claim_frequency")
+    assert int(total) == count(w, warehouse_id, f"{catalog}.gold.fact_claim")
+
+
+def test_loss_ratio_mart_accounts_for_every_non_rejected_claim(w, warehouse_id, catalog):
+    total = scalar(w, warehouse_id,
+                   f"SELECT sum(claim_count) FROM {catalog}.gold.mart_loss_ratio")
+    expected = count(w, warehouse_id, f"{catalog}.gold.fact_claim", "status <> 'REJECTED'")
+    assert int(total) == expected
 
 
 @pytest.mark.parametrize("entity", ENTITIES)

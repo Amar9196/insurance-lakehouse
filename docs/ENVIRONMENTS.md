@@ -17,16 +17,45 @@ python scripts/apply_sql.py <env> <warehouse_id> setup/01_unity_catalog.sql
 data/generator/upload_to_volume.sh data/generated insurance_<env>
 BUNDLE_VAR_alert_email=you@example.com databricks bundle deploy -t <env>
 databricks bundle run batch_job -t <env>
-python scripts/apply_sql.py <env> <warehouse_id> governance/01_pii_masking.sql governance/02_grants.sql monitoring/01_health_views.sql
+python scripts/apply_sql.py <env> <warehouse_id> governance/01_pii_masking.sql monitoring/01_health_views.sql
+databricks bundle run ml_job -t <env>
+python scripts/apply_sql.py <env> <warehouse_id> governance/02_grants.sql
 ```
 `scripts/apply_sql.py` rewrites the catalog name, the job suffix and the landing path for the chosen
-environment, and skips statements on objects that do not exist yet.
+environment, and skips statements on objects that do not exist yet. Run the grants last: the analyst grants name the
+`ops.v_*` views (created by `monitoring/01_health_views.sql`), `ml.claim_severity_metrics` and
+`gold.claim_severity_predictions` (created by the ML job), and a grant on a missing object is skipped, not applied.
+`apply_sql.py` waits for slow statements (it polls up to 10 minutes) and shows the CLI error text on failure.
 
 ## Promotion
 1. Merge to `main`. CI validates the bundle and runs the tests.
 2. Run the **Deploy (prod)** workflow. A reviewer approves it in the `prod` GitHub environment.
 3. The workflow validates and deploys the bundle to prod. It does not run any pipeline.
 
-Set up once: a GitHub environment `prod` with required reviewers, the repository variable
-`DATABRICKS_DEPLOY_PROD=true`, and the secret `ALERT_EMAIL`. The CI service principal also needs
-`CREATE` on the prod catalog and access to the prod resources.
+## Set up once (outside the repository)
+These settings live in GitHub and Databricks, so no code change enforces them. Check each one.
+
+1. **GitHub `prod` environment** (Settings > Environments > prod):
+   - Deployment branches: selected branches, `main` only. The workflow also stops itself when it is
+     not run from `main`, but the branch policy is the control that holds.
+   - Required reviewers: at least one person who is not the author of the change.
+   - Environment secrets: put the prod `DATABRICKS_CLIENT_ID` and `DATABRICKS_CLIENT_SECRET` in the `prod`
+     environment, and `ALERT_EMAIL`. An environment secret takes precedence over a repository secret of the
+     same name, so the workflow needs no change. Keep the repository-level secrets pointing at the dev
+     service principal only, so a branch workflow cannot reach prod.
+   - Repository variable `DATABRICKS_DEPLOY_PROD=true` enables the job. The deploy job fails when
+     `ALERT_EMAIL` is empty.
+2. **Prod service principal**: needs `CREATE` on the prod catalog and access to the prod resources.
+3. **`run_as` and `permissions`**: the `prod` target is `mode: production` with a shared `root_path`, but it
+   does not set `run_as` or `permissions`, because they name workspace principals. Add a `run_as` service
+   principal and a `permissions` list for the prod target in `databricks.yml` before the first prod deploy.
+4. **Validate prod once**: `databricks bundle validate -t prod` has not been run against a real workspace
+   from this repository. CI now runs it on every pull request once Databricks credentials exist; run it
+   once by hand first.
+5. **Groups**: the prod catalog reuses the account-level groups `data_engineer` and `analyst` from dev.
+   `data_engineer` therefore sees unmasked PII in prod. Separate prod groups need new groups in the account
+   console and a per-environment group name in `apply_sql.render`; neither is done. Decide this before
+   loading real data.
+6. **Analyst check for the dashboard**: dashboard queries run with the viewer's credentials. After the
+   grants run, open the dashboard once as a user in `analyst` (and share it with viewer credentials) and
+   confirm that the Pipeline health and Claim severity model pages load. The quarantine tables are not granted.

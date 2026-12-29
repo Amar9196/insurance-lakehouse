@@ -2,8 +2,9 @@
 
 Not unit tested (Lakeflow runtime or structured streaming only): `withWatermark` and
 `dropDuplicatesWithinWatermark` need a streaming DataFrame, and `expect_all_or_drop` row
-dropping is done by the pipeline engine. The wrapper `_typed` is checked for the calls it makes
-(table name, watermark, dedup keys) using a recording stand-in for `spark.readStream`; the
+dropping is done by the pipeline engine. The wrappers are checked for the calls they make
+(table name, filter, then watermark and dedup keys) using a recording stand-in for
+`spark.readStream`; the
 typing, rules and quarantine expression are executed on batch DataFrames. Row-level behavior of
 the full pipeline is covered by the acceptance tests.
 """
@@ -160,28 +161,54 @@ def test_failed_rules_col_flags_null_values_as_failed(spark, silver):
     }
 
 
-def test_typed_wrapper_reads_bronze_then_watermarks_and_dedups(spark, silver):
+def test_typed_wrapper_reads_bronze_and_only_types(spark, silver):
     stream = silver.spark.readStream
     stream.calls.clear()
     silver._typed("customers")
     assert stream.args_of("table") == [("insurance_dev.bronze.customers",)]
+    assert stream.args_of("withWatermark") == []
+    assert stream.args_of("dropDuplicatesWithinWatermark") == []
+
+
+def test_deduplicated_watermarks_then_dedups_on_entity_keys(spark, silver):
+    stream = silver.spark.readStream
+    stream.calls.clear()
+    silver._deduplicated(stream, "customers")
     assert stream.args_of("withWatermark") == [("_ingest_ts", "1 day")]
     assert stream.args_of("dropDuplicatesWithinWatermark") == [(["customer_id", "updated_at"],)]
     names = [n for n, _, _ in stream.calls]
-    assert names.index("select") < names.index("withWatermark") < names.index(
-        "dropDuplicatesWithinWatermark"
-    )
+    assert names.index("withWatermark") < names.index("dropDuplicatesWithinWatermark")
 
 
-def test_quarantine_adds_failed_rules_and_filters(spark, silver):
+def test_passes_expr_ands_every_rule(spark, silver):
+    rules = {n: silver._safe(e) for n, e in silver.ENTITIES["agents"]["rules"].items()}
+    good = {"agent_id": "A1", "state": "ca"}
+    bad = {"agent_id": "A2", "state": "ZZ"}
+    typed = silver._select_typed(bronze(spark, silver, "agents", [good, bad]), "agents")
+    kept = [r.agent_id for r in typed.filter(silver._passes_expr(rules)).collect()]
+    assert kept == ["A1"]
+
+
+def test_silver_validates_before_watermark_and_dedup(spark, silver):
+    stream = silver.spark.readStream
+    stream.calls.clear()
+    silver.dlt.tables["insurance_dev.silver.customers"]["fn"]()
+    names = [n for n, _, _ in stream.calls]
+    assert names.index("select") < names.index("filter") < names.index("withWatermark")
+    assert names.index("withWatermark") < names.index("dropDuplicatesWithinWatermark")
+
+
+def test_quarantine_adds_failed_rules_and_filters_without_dedup(spark, silver):
     stream = silver.spark.readStream
     stream.calls.clear()
     silver.dlt.tables["insurance_dev.ops.quarantine_agents"]["fn"]()
     assert stream.args_of("withColumn")[0][0] == "_failed_rules"
     assert len(stream.args_of("filter")) == 1
+    assert stream.args_of("withWatermark") == []
+    assert stream.args_of("dropDuplicatesWithinWatermark") == []
 
 
-def test_silver_table_function_returns_typed_stream(spark, silver):
+def test_silver_table_function_reads_bronze(spark, silver):
     stream = silver.spark.readStream
     stream.calls.clear()
     silver.dlt.tables["insurance_dev.silver.agents"]["fn"]()

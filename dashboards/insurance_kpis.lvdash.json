@@ -132,7 +132,7 @@
       "displayName": "Model evaluation",
       "queryLines": [
         "SELECT model_version, training_rows, baseline_cv_mae, model_cv_mae, improvement_pct ",
-        "FROM ml.claim_severity_metrics ORDER BY trained_at DESC LIMIT 1"
+        "FROM ml.claim_severity_metrics WHERE promoted IS NOT FALSE ORDER BY trained_at DESC LIMIT 1"
       ]
     }
   ],
@@ -148,7 +148,7 @@
               "lines": [
                 "## Personal Auto Insurance: Loss, Frequency and Severity\n",
                 "\n",
-                "Built from the Gold KPI marts. Loss ratio is incurred losses (non-rejected claims) divided by earned premium. Use the Filters page to slice by region and month."
+                "Built from the Gold KPI marts. Loss ratio is incurred losses (non-rejected claims) divided by earned premium. Claim frequency and severity count all reported claims. Claims whose policy did not resolve appear under the region UNKNOWN. Use the Filters page to slice by region and month."
               ]
             }
           },
@@ -1658,7 +1658,7 @@
               "lines": [
                 "## Claim Severity Model\n",
                 "\n",
-                "Gradient boosting model on claim, policy, vehicle and customer attributes, registered in Unity Catalog. Errors are 5-fold cross-validated against a baseline that always predicts the mean. Predictions below are scored on the training claims, so use the cross-validated numbers for accuracy."
+                "Gradient boosting model on claim, policy, vehicle and customer attributes, registered in Unity Catalog. Errors are 5-fold cross-validated against a baseline that predicts the geometric mean (the mean on the log scale), and shown for the current champion. Predictions below are scored on the training claims, so use the cross-validated numbers for accuracy."
               ]
             }
           },

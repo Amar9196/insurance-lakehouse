@@ -42,7 +42,13 @@ def test_dq_sql_contains_every_check_with_severity_mapping(quality):
     for name in ("dim_customer_scd_continuity", "dim_policy_scd_continuity",
                  "dim_customer_one_current_version", "dim_policy_one_current_version",
                  "fact_claim_policy_resolved", "fact_claim_payment_has_claim",
-                 "dim_customer_matches_silver", "fact_claim_matches_silver"):
+                 "dim_customer_matches_silver", "fact_claim_matches_silver",
+                 *[f"{t}_not_empty" for t in (
+                     "dim_customer", "dim_policy", "fact_claim", "fact_claim_payment",
+                     "fact_policy_premium")],
+                 *[f"{e}_quarantine_share" for e in (
+                     "agents", "coverages", "customers", "vehicles", "policies", "claims",
+                     "claim_payments")]):
         assert name in sql
     assert "insurance_dev.silver.customers" in sql and "insurance_dev.silver.claims" in sql
     assert "WHEN check_name = 'fact_claim_policy_resolved' THEN 'WARN'" in sql
@@ -84,6 +90,42 @@ def test_one_current_detects_zero_and_two_current_versions(spark, quality):
     assert (r.checked_rows, r.failed_rows) == (3, 2)
 
 
+def test_max_quarantine_share_is_loose(quality):
+    assert quality.MAX_QUARANTINE_SHARE == 0.5
+
+
+def test_not_empty_and_quarantine_share_text(quality):
+    assert "'fact_claim_not_empty' AS check_name" in quality._not_empty("fact_claim")
+    sql = quality._quarantine_share("claims")
+    assert "insurance_dev.silver.claims" in sql and "insurance_dev.ops.quarantine_claims" in sql
+    assert "'claims_quarantine_share' AS check_name" in sql
+
+
+def _share_row(spark, quality, silver_n, quarantine_n):
+    make_view(spark, "silver_claims", "claim_id string", [(f"S{i}",) for i in range(silver_n)])
+    make_view(spark, "ops_quarantine_claims", "claim_id string",
+              [(f"Q{i}",) for i in range(quarantine_n)])
+    return check_row(spark, local_sql(quality._quarantine_share("claims")))
+
+
+@pytest.mark.spark
+def test_quarantine_share_fails_above_limit_and_passes_at_boundary(spark, quality):
+    at_limit = _share_row(spark, quality, 5, 5)
+    assert (at_limit.checked_rows, at_limit.failed_rows) == (10, 0)
+    assert _share_row(spark, quality, 4, 6).failed_rows == 1
+    assert _share_row(spark, quality, 9, 1).failed_rows == 0
+    assert _share_row(spark, quality, 0, 0).failed_rows == 0  # emptiness is caught by not_empty
+
+
+@pytest.mark.spark
+def test_not_empty_fails_on_zero_rows(spark, quality):
+    make_view(spark, "fact_claim", "claim_id string", [])
+    empty = check_row(spark, quality._not_empty("fact_claim"))
+    assert (empty.checked_rows, empty.failed_rows) == (0, 1)
+    make_view(spark, "fact_claim", "claim_id string", [("K1",)])
+    assert check_row(spark, quality._not_empty("fact_claim")).failed_rows == 0
+
+
 def _dq_views(spark, *, broken):
     make_view(spark, "dim_customer", DIM, [("C1", d(1), d(5), False), ("C1", d(5), None, True)])
     make_view(spark, "dim_policy",
@@ -93,7 +135,13 @@ def _dq_views(spark, *, broken):
               [("K1", "pk1"), ("K2", None if broken else "pk2")])
     make_view(spark, "fact_claim_payment", "payment_id string, claim_id string",
               [("PAY1", "K1"), ("PAY2", "MISSING" if broken else "K2")])
+    make_view(spark, "fact_policy_premium", "policy_id string", [("P1",)])
     make_view(spark, "silver_customers", "customer_id string", [("C1",), ("C1",)])
+    for entity in ("agents", "coverages", "vehicles", "policies", "claim_payments"):
+        make_view(spark, f"silver_{entity}", "k string", [("a",), ("b",)])
+    for entity in ("agents", "coverages", "customers", "vehicles", "policies", "claims",
+                   "claim_payments"):
+        make_view(spark, f"ops_quarantine_{entity}", "k string", [("q",)])
     make_view(spark, "silver_claims", "claim_id string",
               [("K1",), ("K2",), ("K3",)] if broken else [("K1",), ("K2",)])
 
@@ -107,7 +155,7 @@ def _results(spark, quality):
 def test_dq_gold_checks_all_pass_on_consistent_data(spark, quality):
     _dq_views(spark, broken=False)
     res = _results(spark, quality)
-    assert len(res) == 8
+    assert len(res) == 20
     assert {r.status for r in res.values()} == {"PASS"}
     assert all(r.checked_at is not None for r in res.values())
 
