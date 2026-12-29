@@ -24,6 +24,7 @@ jobs:
         env:
           DATABRICKS_HOST: ${{ vars.DATABRICKS_HOST }}
           DATABRICKS_AUTH_TYPE: oauth-m2m
+          ACCEPTANCE_CATALOG: insurance_ci_dev
           ACCEPTANCE_REQUIRE_CREDENTIALS: "1"
           ACCEPTANCE_ALLOWED_HOST: ${{ vars.DATABRICKS_HOST }}
           DATABRICKS_CLIENT_ID: ${{ secrets.DATABRICKS_CLIENT_ID }}

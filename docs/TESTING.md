@@ -111,15 +111,14 @@ Use `ACCEPTANCE_DESTROY=1` to remove it. Destroying the bundle does not drop the
 `.github/workflows/acceptance.yml` is `workflow_dispatch` only (never on push or pull request). The
 job runs only when the repository variable `DATABRICKS_HOST` is set and `DATABRICKS_ACCEPTANCE` is
 `true`, in the `dev` environment, with the same oauth-m2m secrets as `deploy.yml`.
-The `dev` workspace must already have landing data and the warehouse.
+The workflow sets `ACCEPTANCE_CATALOG=insurance_ci_dev`, so it deploys and runs against that catalog and reads `/Volumes/insurance_ci_dev/bronze/landing_vol`. The catalog, its managed landing volume with generated data (`--days 90 --customers 5000`), the monitoring views and the service principal's grants must already exist; `docs/CI_SETUP.md` has the creation and re-creation recipe (`setup/03_ci_catalog.sql`).
 
 The CI run executes as the GitHub service principal, which needs its own access: `USE CATALOG`,
 `READ VOLUME` on `bronze.landing_vol`, `ALL PRIVILEGES` on the schemas it writes, and `CAN USE` on
 the warehouse (adding it to the `data_engineer` group covers the catalog grants). It also deploys
 its own `[dev <service principal>]` copy of the pipelines. Lakeflow lets only one pipeline manage a
 table, so if a developer's dev pipelines already own the tables in that catalog, the CI copy cannot
-write them. Run CI acceptance against a catalog only CI deploys to (set `ACCEPTANCE_CATALOG`, a
-name ending in `_dev`), or run the suite locally as the developer who owns the dev pipelines.
+write them. CI therefore uses its own catalog, `insurance_ci_dev` (a name ending in `_dev`, as the suite requires). To test locally against `insurance_dev`, run the suite as the developer who owns the dev pipelines.
 
 A permission error on the landing volume fails the run. An empty or missing volume fails it in
 strict mode (`ACCEPTANCE_REQUIRE_CREDENTIALS=1`, set by the workflow), so CI cannot pass on skips.
