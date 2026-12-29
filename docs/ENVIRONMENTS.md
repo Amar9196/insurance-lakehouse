@@ -10,6 +10,7 @@ One codebase, two bundle targets. Nothing in the pipeline code names an environm
 | Landing path | `s3://<landing-bucket>/landing` | `s3://<landing-bucket>/landing_prod` |
 | Deployed by | developer CLI, optionally CI | CI workflow with manual approval |
 | Schedules | paused | paused (enable when needed) |
+| Acceptance tests | yes, the only target they run against (`mode: development`, `[dev <user>]` names, paused schedules) | never |
 
 ## Create an environment
 ```bash
@@ -28,7 +29,7 @@ environment, and skips statements on objects that do not exist yet. Run the gran
 `apply_sql.py` waits for slow statements (it polls up to 10 minutes) and shows the CLI error text on failure.
 
 ## Promotion
-1. Merge to `main`. CI validates the bundle and runs the tests.
+1. Merge to `main`. CI validates the bundle (dev and prod) and runs the unit tests. The live acceptance suite is not part of CI; run it manually against dev if you want it as evidence.
 2. Run the **Deploy (prod)** workflow. A reviewer approves it in the `prod` GitHub environment.
 3. The workflow validates and deploys the bundle to prod. It does not run any pipeline.
 
@@ -61,3 +62,9 @@ These settings live in GitHub and Databricks, so no code change enforces them. C
 6. **Analyst check for the dashboard**: dashboard queries run with the viewer's credentials. After the
    grants run, open the dashboard once as a user in `analyst` (and share it with viewer credentials) and
    confirm that the Pipeline health and Claim severity model pages load. The quarantine tables are not granted.
+
+## Test environment
+
+The live acceptance suite (`tests/acceptance`, see `docs/TESTING.md`) runs against dev only, never prod. It deploys the dev bundle, so it uses the same `[dev <user>]` resources with paused schedules. A guard (`check_dev_catalog` in `tests/acceptance/conftest.py`) refuses any catalog whose name does not end in `_dev`; `ACCEPTANCE_ALLOW_NON_DEV=1` overrides it. Streaming and prod acceptance are out of scope and are future work.
+
+The order of the SQL steps in "Create an environment" matters for one acceptance test: the dashboard dataset test for `ds_health` and `ds_jobruns` skips unless `monitoring/01_health_views.sql` has been applied.

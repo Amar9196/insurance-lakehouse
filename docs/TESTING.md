@@ -134,6 +134,10 @@ Record what you find here and in the README limitations.
 The report only lists importable modules. `kinesis_probe.py`, `train.py` and `score.py` cannot be
 imported without a live workspace, so coverage never sees them and the total does not include them.
 Last local run (Java 17, pyspark, terraform installed): 99% over 701 statements, 292 passed, 0 skipped, 54 acceptance tests deselected.
+Last acceptance run (final-review run against dev, commit 07d3987, from the other session's report): 54 passed, 0 failed, 0 skipped in 7 min 03 s. Earlier run 2 (recorded 29 December 11:56 IST, not tied to a commit): 53 passed, 0 failed, 0 skipped in 408.35 s (6 min 48 s). Newest `ops.dq_gold_checks` (29 Dec 16:03 IST): 20 checks, 19 pass, 1 WARN fail (`fact_claim_policy_resolved`, 1 of 162 rows).
+
+## Conclusion
+The test design checks the platform at three tiers. Unit and static tests (292 passed, 99% coverage over 701 statements) verify the code without a workspace, and 54 acceptance tests (54 passed on dev) verify the deployed batch and ML path. Streaming, prod and late-event handling are not covered and stay listed as limitations.
 
 Note on the manual workflow: `workflow_dispatch` can run from any branch with the `dev` environment's
 secrets. Configure required reviewers or a branch policy on the `dev` GitHub environment.
