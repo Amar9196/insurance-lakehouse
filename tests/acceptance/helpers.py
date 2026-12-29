@@ -4,11 +4,51 @@ the pure parts can be unit tested without cloud packages (tests/test_acceptance_
 from __future__ import annotations
 
 import json
+import os
 import time
 from datetime import timedelta
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[2]
+
+
+def flag(name: str) -> bool:
+    return os.environ.get(name, "") in ("1", "true", "yes")
+
+
+def skip_or_fail(message: str) -> None:
+    """Skip locally; fail when ACCEPTANCE_REQUIRE_CREDENTIALS=1 so CI cannot go green on skips."""
+    if flag("ACCEPTANCE_REQUIRE_CREDENTIALS"):
+        pytest.fail(message, pytrace=False)
+    pytest.skip(message)
+
+
+def check_login(client_factory, message: str):
+    """Build a client and call current_user.me(). Any failure (bad secret, wrong host, network)
+    goes through skip_or_fail, so strict mode turns a failed login into a test failure."""
+    try:
+        client = client_factory()
+        client.current_user.me()
+    except Exception as exc:  # noqa: BLE001  any auth/config failure means "no credentials"
+        skip_or_fail(f"{message} ({type(exc).__name__}: {exc})")
+    return client
+
+
+def _norm_host(host: str | None) -> str:
+    return (host or "").strip().rstrip("/").lower()
+
+
+def check_allowed_host(sdk_host: str | None, allowed: str | None) -> None:
+    """Print the workspace host. When ACCEPTANCE_ALLOWED_HOST is set, fail unless it matches."""
+    print(f"acceptance: workspace host {sdk_host or '<unset>'}")
+    if allowed and _norm_host(sdk_host) != _norm_host(allowed):
+        pytest.fail(
+            f"workspace host {sdk_host!r} is not ACCEPTANCE_ALLOWED_HOST={allowed!r}; "
+            "refusing to deploy and run jobs there.",
+            pytrace=False,
+        )
 DASHBOARD_FILE = ROOT / "dashboards" / "insurance_kpis.lvdash.json"
 _TERMINAL = {"SUCCEEDED", "FAILED", "CANCELED", "CLOSED"}
 

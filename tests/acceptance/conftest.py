@@ -14,11 +14,15 @@ import pytest
 
 from acceptance.helpers import (
     ROOT,
+    check_allowed_host,
+    check_login,
+    flag,
     job_ids_from_summary,
     latest_run,
     run_job,
     run_result,
     scalar,
+    skip_or_fail,
 )
 
 SKIP_MESSAGE = (
@@ -29,15 +33,6 @@ SKIP_MESSAGE = (
 WAREHOUSE_NAME = "Serverless Starter Warehouse"  # same lookup as databricks.yml
 
 
-def _flag(name: str) -> bool:
-    return os.environ.get(name, "") in ("1", "true", "yes")
-
-
-def _skip_or_fail(message: str) -> None:
-    """Skip locally; fail when ACCEPTANCE_REQUIRE_CREDENTIALS=1 so CI cannot go green on skips."""
-    if _flag("ACCEPTANCE_REQUIRE_CREDENTIALS"):
-        pytest.fail(message, pytrace=False)
-    pytest.skip(message)
 
 
 @pytest.hookimpl(tryfirst=True)
@@ -58,15 +53,13 @@ def _credentials(request):
     try:
         import databricks.sdk  # noqa: F401
     except ImportError:
-        _skip_or_fail(SKIP_MESSAGE)
+        skip_or_fail(SKIP_MESSAGE)
     if shutil.which("databricks") is None:
-        _skip_or_fail(SKIP_MESSAGE)
-    try:
-        from databricks.sdk import WorkspaceClient
+        skip_or_fail(SKIP_MESSAGE)
+    from databricks.sdk import WorkspaceClient
 
-        WorkspaceClient().current_user.me()
-    except Exception as exc:  # noqa: BLE001  any auth/config failure means "no credentials"
-        pytest.skip(f"{SKIP_MESSAGE} ({type(exc).__name__}: {exc})")
+    client = check_login(WorkspaceClient, SKIP_MESSAGE)
+    check_allowed_host(client.config.host, os.environ.get("ACCEPTANCE_ALLOWED_HOST"))
 
 
 @pytest.fixture(scope="session")
@@ -78,7 +71,7 @@ def w(_credentials):
 
 def check_dev_catalog(name: str) -> None:
     """The suite deploys and overwrites tables, so it only accepts dev catalogs."""
-    if not name.endswith("_dev") and not _flag("ACCEPTANCE_ALLOW_NON_DEV"):
+    if not name.endswith("_dev") and not flag("ACCEPTANCE_ALLOW_NON_DEV"):
         pytest.fail(
             f"ACCEPTANCE_CATALOG={name!r} is not a dev catalog (expected a name ending in "
             "'_dev'). The suite writes tables and runs ml_job there. "
@@ -111,7 +104,7 @@ def _cli(args: list[str], catalog: str) -> subprocess.CompletedProcess:
 @pytest.fixture(scope="session")
 def bundle(w, catalog):
     """Deploy the bundle to `dev` (unless ACCEPTANCE_SKIP_DEPLOY=1) and return job ids."""
-    if not _flag("ACCEPTANCE_SKIP_DEPLOY"):
+    if not flag("ACCEPTANCE_SKIP_DEPLOY"):
         deployed = _cli(["bundle", "deploy"], catalog)
         assert deployed.returncode == 0, f"bundle deploy failed:\n{deployed.stderr}"
     summary = _cli(["bundle", "summary", "--output", "json"], catalog)
@@ -127,7 +120,7 @@ def bundle(w, catalog):
     for key in ("batch_job", "ml_job"):
         assert key in ids, f"{key} is not deployed to dev (deploy first or unset SKIP_DEPLOY)"
     yield ids
-    if _flag("ACCEPTANCE_DESTROY"):
+    if flag("ACCEPTANCE_DESTROY"):
         _cli(["bundle", "destroy", "--auto-approve"], catalog)
 
 
@@ -147,7 +140,7 @@ def landing_data(w, catalog):
 
 
 def _run_or_latest(w, job_id: int):
-    if _flag("ACCEPTANCE_SKIP_RUN"):
+    if flag("ACCEPTANCE_SKIP_RUN"):
         run = latest_run(w, job_id)
         if run is None:
             pytest.skip("ACCEPTANCE_SKIP_RUN=1 but the job has no finished run")
@@ -186,7 +179,7 @@ def ml_run(w, bundle, batch_ok, warehouse_id, catalog):
         "max_scored_at": snap(f"SELECT max(scored_at) FROM {preds}"),
     }
     run = _run_or_latest(w, bundle["ml_job"])
-    return {"run": run, "before": before, "fresh": not _flag("ACCEPTANCE_SKIP_RUN")}
+    return {"run": run, "before": before, "fresh": not flag("ACCEPTANCE_SKIP_RUN")}
 
 @pytest.fixture(scope="session")
 def ml_ok(ml_run):

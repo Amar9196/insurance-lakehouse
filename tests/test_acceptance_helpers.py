@@ -182,3 +182,72 @@ def test_marker_selects_acceptance_tests():
     assert "tests/acceptance/test_batch_job.py::test_batch_job_succeeds" in _collect(
         "tests/acceptance", "-m", "acceptance"
     )
+
+
+# --- credential and host gates -------------------------------------------------------------
+from acceptance.helpers import check_allowed_host, check_login, skip_or_fail  # noqa: E402
+
+
+def _failing_client():
+    def me():
+        raise PermissionError("401 invalid client secret")
+
+    return NS(current_user=NS(me=me), config=NS(host="https://dev.example.com"))
+
+
+def test_failed_login_skips_by_default(monkeypatch):
+    monkeypatch.delenv("ACCEPTANCE_REQUIRE_CREDENTIALS", raising=False)
+    with pytest.raises(pytest.skip.Exception, match="401 invalid client secret"):
+        check_login(_failing_client, "no creds")
+
+
+def test_failed_login_fails_in_strict_mode(monkeypatch):
+    monkeypatch.setenv("ACCEPTANCE_REQUIRE_CREDENTIALS", "1")
+    with pytest.raises(pytest.fail.Exception, match="401 invalid client secret"):
+        check_login(_failing_client, "no creds")
+
+
+def test_failed_client_construction_fails_in_strict_mode(monkeypatch):
+    monkeypatch.setenv("ACCEPTANCE_REQUIRE_CREDENTIALS", "true")
+
+    def factory():
+        raise ValueError("cannot configure default credentials")
+
+    with pytest.raises(pytest.fail.Exception, match="cannot configure"):
+        check_login(factory, "no creds")
+
+
+def test_successful_login_returns_client(monkeypatch):
+    monkeypatch.setenv("ACCEPTANCE_REQUIRE_CREDENTIALS", "1")
+    client = NS(current_user=NS(me=lambda: NS(user_name="sp")), config=NS(host="h"))
+    assert check_login(lambda: client, "no creds") is client
+
+
+def test_skip_or_fail_modes(monkeypatch):
+    monkeypatch.delenv("ACCEPTANCE_REQUIRE_CREDENTIALS", raising=False)
+    with pytest.raises(pytest.skip.Exception):
+        skip_or_fail("x")
+    monkeypatch.setenv("ACCEPTANCE_REQUIRE_CREDENTIALS", "1")
+    with pytest.raises(pytest.fail.Exception):
+        skip_or_fail("x")
+
+
+def test_allowed_host_prints_and_passes_on_match(capsys):
+    check_allowed_host("https://dbc-1.cloud.databricks.com/", "https://DBC-1.cloud.databricks.com")
+    assert "workspace host https://dbc-1.cloud.databricks.com/" in capsys.readouterr().out
+
+
+def test_allowed_host_unset_only_prints(capsys):
+    check_allowed_host("https://any.example.com", None)
+    check_allowed_host("https://any.example.com", "")
+    assert capsys.readouterr().out.count("workspace host") == 2
+
+
+def test_allowed_host_mismatch_fails():
+    with pytest.raises(pytest.fail.Exception, match="ACCEPTANCE_ALLOWED_HOST"):
+        check_allowed_host("https://prod.example.com", "https://dev.example.com")
+
+
+def test_allowed_host_fails_when_sdk_host_missing():
+    with pytest.raises(pytest.fail.Exception):
+        check_allowed_host(None, "https://dev.example.com")
