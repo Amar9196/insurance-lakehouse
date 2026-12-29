@@ -50,7 +50,7 @@ datasets = [
 
 header = {"widget": {"name": "header", "multilineTextboxSpec": {"lines": [
   "## Personal Auto Insurance: Loss, Frequency and Severity\n", "\n",
-  "Built from the Gold KPI marts. Loss ratio is incurred losses (non-rejected claims) divided by earned premium. Use the Filters page to slice by region and month."]}},
+  "Built from the Gold KPI marts. Loss ratio is incurred losses (non-rejected claims) divided by earned premium. Claim frequency and severity count all reported claims. Claims whose policy did not resolve appear under the region UNKNOWN. Use the Filters page to slice by region and month."]}},
   "position": pos(0, 0, 12, 2)}
 
 layout = [header]

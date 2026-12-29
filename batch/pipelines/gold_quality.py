@@ -8,6 +8,13 @@ import dlt
 
 CATALOG = spark.conf.get("catalog_name")  # noqa: F821 (provided by the pipeline runtime)
 
+# Loose on purpose: the generator dirties about 1% of rows, so only a gross failure trips it.
+MAX_QUARANTINE_SHARE = 0.5
+NON_EMPTY_TABLES = ["dim_customer", "dim_policy", "fact_claim", "fact_claim_payment",
+                    "fact_policy_premium"]
+ENTITIES = ["agents", "coverages", "customers", "vehicles", "policies", "claims",
+            "claim_payments"]
+
 
 def _scd_continuity(dim: str, key: str) -> str:
     """Versions must chain without gaps or overlaps: valid_to equals the next valid_from."""
@@ -30,6 +37,28 @@ def _one_current(dim: str, key: str) -> str:
                sum(CASE WHEN current_versions <> 1 THEN 1 ELSE 0 END) AS failed_rows
         FROM (SELECT {key}, sum(CASE WHEN is_current THEN 1 ELSE 0 END) AS current_versions
               FROM {dim} GROUP BY {key})
+    """
+
+
+def _not_empty(table: str) -> str:
+    return f"""
+        SELECT '{table}_not_empty' AS check_name,
+               count(*) AS checked_rows,
+               CASE WHEN count(*) = 0 THEN 1 ELSE 0 END AS failed_rows
+        FROM {table}
+    """
+
+
+def _quarantine_share(entity: str) -> str:
+    """Fails when more than MAX_QUARANTINE_SHARE of an entity's validated rows were quarantined."""
+    silver = f"{CATALOG}.silver.{entity}"
+    quarantine = f"{CATALOG}.ops.quarantine_{entity}"
+    return f"""
+        SELECT '{entity}_quarantine_share' AS check_name,
+               s.n + q.n AS checked_rows,
+               CASE WHEN q.n > {MAX_QUARANTINE_SHARE} * (s.n + q.n) THEN 1 ELSE 0 END AS failed_rows
+        FROM (SELECT count(*) AS n FROM {silver}) s,
+             (SELECT count(*) AS n FROM {quarantine}) q
     """
 
 
@@ -66,6 +95,8 @@ def dq_gold_checks():
                abs((SELECT count(DISTINCT claim_id) FROM {CATALOG}.silver.claims)
                    - (SELECT count(*) FROM fact_claim))
         """,
+        *[_not_empty(t) for t in NON_EMPTY_TABLES],
+        *[_quarantine_share(e) for e in ENTITIES],
     ]
     union = "\nUNION ALL\n".join(checks)
     return spark.sql(  # noqa: F821

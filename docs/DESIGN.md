@@ -47,7 +47,7 @@ flowchart LR
 
 ## 2. Batch Pipeline Flow
 
-The batch pipeline runs daily as one Lakeflow Job. Auto Loader ingests new files into Bronze with audit metadata. Silver applies quality checks: valid rows are cleansed and deduplicated, and invalid rows go to a quarantine table. Gold builds SCD Type 2 dimensions for customers and policies, loads the claim, payment, and premium facts, and refreshes the KPI marts (loss ratio, claim frequency, claim severity). Reconciliation checks run at the end, and gold quality results are stored in `ops.dq_gold_checks`. A final gate task fails the job if any ERROR-severity check failed. The files in S3 are generated and uploaded outside the job.
+The batch pipeline runs daily as one Lakeflow Job. Auto Loader ingests new files into Bronze with audit metadata. Silver applies quality checks: rows are validated first, then valid rows are cleansed and deduplicated, and invalid rows go to a quarantine table. Gold builds SCD Type 2 dimensions for customers and policies, loads the claim, payment, and premium facts, and refreshes the KPI marts (loss ratio, claim frequency, claim severity). Claims whose policy did not resolve appear under `UNKNOWN`; the loss ratio mart excludes REJECTED claims, the other two count all reported claims. Quality checks (SCD continuity, row counts, quarantine share, silver reconciliation) run at the end, and gold quality results are stored in `ops.dq_gold_checks`. A final gate task fails the job if any ERROR-severity check failed. The files in S3 are generated and uploaded outside the job.
 
 ```mermaid
 flowchart TD

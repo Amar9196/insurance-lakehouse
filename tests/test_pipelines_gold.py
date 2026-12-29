@@ -239,7 +239,10 @@ def _mart_views(spark):
                (date(2024, 1, 9), "A1", "COLL", "THEFT", Decimal("200"), "OPEN"),
                (date(2024, 1, 9), "A1", "COLL", "THEFT", Decimal("300"), "OPEN"),
                (date(2024, 1, 9), "A1", "COLL", "THEFT", Decimal("999"), "REJECTED"),
-               (date(2024, 2, 3), "A1", "COLL", "THEFT", Decimal("300"), "PAID")])
+               (date(2024, 2, 3), "A1", "COLL", "THEFT", Decimal("300"), "PAID"),
+               # policy did not resolve: no agent and no coverage
+               (date(2024, 1, 20), None, None, "WEATHER", Decimal("50"), "OPEN"),
+               (date(2024, 1, 21), None, None, "WEATHER", Decimal("70"), "REJECTED")])
 
 
 @pytest.mark.spark
@@ -253,6 +256,12 @@ def test_mart_loss_ratio(spark, marts):
     assert feb.earned_premium == 0 and feb.loss_ratio is None and feb.incurred_loss == 300
     east = rows[(date(2024, 1, 1), "EAST")]  # premium but no losses
     assert east.incurred_loss == 0 and float(east.loss_ratio) == 0.0
+    unknown = rows[(date(2024, 1, 1), "UNKNOWN")]  # unresolved policy, REJECTED excluded
+    assert (unknown.coverage_code, unknown.claim_count, unknown.incurred_loss) == (
+        "UNKNOWN", 1, 50)
+    assert unknown.earned_premium == 0 and unknown.loss_ratio is None
+    total = sum(r.claim_count for r in rows.values())
+    assert total == 5  # 7 claims in fact_claim minus the 2 REJECTED
 
 
 @pytest.mark.spark
@@ -265,15 +274,24 @@ def test_mart_claim_frequency(spark, marts):
     assert float(west.claim_frequency) == 2.0
     east = rows[(date(2024, 1, 1), "EAST")]
     assert east.claim_count == 0 and float(east.claim_frequency) == 0.0
-    assert (date(2024, 2, 1), "WEST") not in rows  # no active policies that month
+    feb = rows[(date(2024, 2, 1), "WEST")]  # claims but no active policies: kept, no ratio
+    assert (feb.active_policies, feb.claim_count, feb.claim_frequency) == (0, 1, None)
+    unknown = rows[(date(2024, 1, 1), "UNKNOWN")]  # unresolved policy, REJECTED included
+    assert (unknown.coverage_code, unknown.claim_count, unknown.active_policies) == (
+        "UNKNOWN", 2, 0)
+    assert sum(r.claim_count for r in rows.values()) == 7  # every claim in fact_claim
 
 
 @pytest.mark.spark
 def test_mart_claim_severity(spark, marts):
     _mart_views(spark)
-    rows = {r.month: r for r in run(spark, sql_of(marts, "mart_claim_severity")).collect()}
-    jan = rows[date(2024, 1, 1)]
+    rows = {(r.month, r.region): r
+            for r in run(spark, sql_of(marts, "mart_claim_severity")).collect()}
+    jan = rows[(date(2024, 1, 1), "WEST")]
     assert jan.claim_count == 4 and float(jan.total_claim_amount) == 1599.0
     assert float(jan.max_claim_amount) == 999.0 and float(jan.avg_claim_amount) == 399.75
     assert float(jan.median_claim_amount) in (200.0, 300.0)
-    assert rows[date(2024, 2, 1)].claim_count == 1
+    assert rows[(date(2024, 2, 1), "WEST")].claim_count == 1
+    unknown = rows[(date(2024, 1, 1), "UNKNOWN")]
+    assert unknown.claim_count == 2 and float(unknown.total_claim_amount) == 120.0
+    assert sum(r.claim_count for r in rows.values()) == 7

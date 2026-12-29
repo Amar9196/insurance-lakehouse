@@ -26,3 +26,5 @@ def test_dq_gate_pins_error_gate():
     assert "ops.dq_gold_checks" in sql
     assert "status = 'FAIL' AND severity = 'ERROR'" in sql
     assert "assert_true" in sql
+    assert "count(*) > 0" in sql  # an empty checks table fails the gate
+    assert "ops.dq_gold_checks is empty" in sql

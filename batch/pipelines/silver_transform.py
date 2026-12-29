@@ -6,9 +6,9 @@ For every entity:
                                         names of the failed rules in `_failed_rules`
 
 Casts use try_cast so a malformed value becomes NULL (and fails a rule) instead of
-failing the pipeline. Exact duplicates are removed with a watermark-bounded
-deduplication. Versioned entities keep one row per (key, updated_at), which gives
-Gold the change history it needs for SCD Type 2.
+failing the pipeline. Rows are validated first; the rows that pass are then deduplicated
+with a watermark-bounded deduplication. Versioned entities keep one row per
+(key, updated_at), which gives Gold the change history it needs for SCD Type 2.
 
 Pipeline configuration:
     catalog_name  Unity Catalog catalog that holds the bronze, silver and ops schemas
@@ -180,14 +180,21 @@ def _failed_rules_col(rules: dict):
     )
 
 
+def _passes_expr(rules: dict):
+    return F.expr(" AND ".join(f"({r})" for r in rules.values()))
+
+
 def _typed(entity: str):
-    cfg = ENTITIES[entity]
-    df = (
-        _select_typed(spark.readStream.table(f"{CATALOG}.bronze.{entity}"), entity)  # noqa: F821
-        .withWatermark("_ingest_ts", "1 day")
-        .dropDuplicatesWithinWatermark(cfg["keys"])
+    return _select_typed(
+        spark.readStream.table(f"{CATALOG}.bronze.{entity}"), entity  # noqa: F821
     )
-    return df
+
+
+def _deduplicated(df, entity: str):
+    """Deduplicate after validation, so an invalid row cannot hide a corrected row with its key."""
+    return df.withWatermark("_ingest_ts", "1 day").dropDuplicatesWithinWatermark(
+        ENTITIES[entity]["keys"]
+    )
 
 
 def _define(entity: str) -> None:
@@ -201,7 +208,7 @@ def _define(entity: str) -> None:
     )
     @dlt.expect_all_or_drop(rules)
     def _silver():
-        return _typed(entity)
+        return _deduplicated(_typed(entity).filter(_passes_expr(rules)), entity)
 
     @dlt.table(
         name=f"{CATALOG}.ops.quarantine_{entity}",

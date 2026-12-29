@@ -8,6 +8,11 @@ EXPECTED_CHECKS = {
     "dim_customer_one_current_version", "dim_policy_one_current_version",
     "fact_claim_policy_resolved", "fact_claim_payment_has_claim",
     "dim_customer_matches_silver", "fact_claim_matches_silver",
+    "dim_customer_not_empty", "dim_policy_not_empty", "fact_claim_not_empty",
+    "fact_claim_payment_not_empty", "fact_policy_premium_not_empty",
+    "agents_quarantine_share", "coverages_quarantine_share", "customers_quarantine_share",
+    "vehicles_quarantine_share", "policies_quarantine_share", "claims_quarantine_share",
+    "claim_payments_quarantine_share",
 }
 
 pytestmark = pytest.mark.usefixtures("batch_ok")
@@ -23,8 +28,9 @@ def test_no_error_severity_check_failed(w, warehouse_id, catalog):
     assert failed == []
 
 
-def test_all_eight_checks_are_published(w, warehouse_id, catalog):
+def test_all_twenty_checks_are_published(w, warehouse_id, catalog):
     rows = run_sql(w, warehouse_id, f"SELECT check_name FROM {catalog}.ops.dq_gold_checks")
+    assert len(EXPECTED_CHECKS) == 20
     assert {r["check_name"] for r in rows} == EXPECTED_CHECKS
 
 

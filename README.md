@@ -61,7 +61,7 @@ Batch: 90 days, about 10,800 customer records, 10,500 policy records and 317 cla
 
 | Check | Result |
 |---|---|
-| Bronze to Silver reconciliation | Rows = Silver + quarantine + removed duplicates |
+| Volume and quarantine share | Key Gold tables are not empty; no entity has more than half of its validated rows in quarantine |
 | SCD2 continuity (customer, policy) | Pass |
 | One current version per customer and policy | Pass |
 | Loss ratio, Jan to Mar | 0.64, 0.68, 0.59 |
