@@ -46,3 +46,4 @@ section#howto h2 { font-weight: bold; }
 .terms dd { margin: 0 0 3pt; text-align: left; }
 p.rf { font-size: 8.5pt; background: #f6f6f6; border-left: 1.5pt solid #1f4e79; padding: 2pt 4pt; }
 figure.span img { max-width: 92%; max-height: 3.2in; }
+.tbd { background: #fff3b0; border: .5pt dashed #8a6d00; padding: 0 2pt; font-style: italic; font-size: .92em; }
