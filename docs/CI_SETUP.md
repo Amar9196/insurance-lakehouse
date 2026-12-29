@@ -51,8 +51,10 @@ Other prod settings are in `docs/ENVIRONMENTS.md`. The workflows pin `databricks
 ### CI catalog setup and re-creation
 Run as a workspace admin (the catalog owner), with `<warehouse_id>` the SQL warehouse id and a Python environment with `pip install -e ".[dev]"`:
 ```bash
-# 1. Catalog, schemas, managed landing volume, and the grant for the CI service principal
+# 1. Catalog, schemas and managed landing volume (the grant for the CI service principal is step 1b)
 python scripts/apply_sql.py dev <warehouse_id> setup/03_ci_catalog.sql
+# 1b. In the SQL editor, as the catalog owner (the application ID is not stored in the repository):
+#     GRANT ALL PRIVILEGES ON CATALOG insurance_ci_dev TO `<service-principal-application-id>`;
 # 2. Monitoring views for the dashboard datasets (same file, catalog renamed)
 sed 's/insurance_dev/insurance_ci_dev/g' monitoring/01_health_views.sql > /tmp/ci_health_views.sql
 python scripts/apply_sql.py dev <warehouse_id> /tmp/ci_health_views.sql

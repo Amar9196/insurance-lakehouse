@@ -132,7 +132,11 @@ More screenshots with explanations: [docs/PROJECT_GALLERY.md](docs/PROJECT_GALLE
 
 ## Run it
 
-Requirements: Python 3.10+, Terraform, AWS CLI, Databricks CLI, a Databricks workspace with Unity Catalog, and an AWS account.
+**Step-by-step guide with the expected result of every command: [docs/GETTING_STARTED.md](docs/GETTING_STARTED.md).**
+
+Requirements: Python 3.10+, the Databricks CLI, and a Databricks workspace with Unity Catalog, serverless compute and a SQL warehouse. Java 17 is needed only for the Spark unit tests. Terraform and the AWS CLI are needed only on the AWS path; without AWS the landing volume is a managed volume.
+
+The short version (details, checks and troubleshooting are in the guide):
 
 ```bash
 # 1. Python environment and tests
@@ -140,21 +144,31 @@ python -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"
 ruff check . && pytest
 
-# 2. AWS: buckets and budget (see docs/AWS_SETUP.md for the Databricks external location step)
-cd infra/terraform && cp example.tfvars terraform.tfvars   # edit values
-terraform init && terraform apply && cd ../..
+# 2. Databricks login and warehouse
+databricks auth login --host <workspace-url>
+databricks warehouses list                          # note the warehouse id
+export BUNDLE_VAR_warehouse_id=<warehouse-id>       # needed unless the warehouse is named "Serverless Starter Warehouse"
+export BUNDLE_VAR_alert_email=you@example.com       # job failure emails
 
-# 3. Databricks
-databricks auth login --host https://<your-workspace>.cloud.databricks.com
-#    run setup/01_unity_catalog.sql in the SQL editor
+# 3. Catalog and landing volume (with AWS: terraform apply in infra/terraform first, see docs/AWS_SETUP.md)
+python scripts/apply_sql.py dev <warehouse-id> setup/01_unity_catalog.sql setup/02_landing_managed_volume.sql
+#    with AWS use setup/02_landing_external_volume.sql --landing-bucket <name_prefix>-ins-lake-landing
+
+# 4. Data, deploy, run
 python data/generator/generate.py --out data/generated --days 90 --customers 5000
 data/generator/upload_to_volume.sh data/generated insurance_dev
 databricks bundle deploy -t dev
 databricks bundle run batch_job -t dev
+databricks bundle run ml_job -t dev                 # after batch_job, reads the Gold tables
 
-# 4. Governance (after creating account groups data_engineer and analyst)
-#    run governance/01_pii_masking.sql and governance/02_grants.sql
+# 5. Monitoring views (the dashboard Pipeline health page reads them)
+python scripts/apply_sql.py dev <warehouse-id> monitoring/01_health_views.sql
+
+# 6. Optional governance, after creating account groups data_engineer and analyst
+python scripts/apply_sql.py dev <warehouse-id> governance/01_pii_masking.sql governance/02_grants.sql
 ```
+
+The dashboard is deployed by the bundle. Open **Dashboards > `[dev <your-user>] Insurance KPIs (dev)`** in the workspace.
 
 Test tiers, prerequisites and the live acceptance suite: [Testing](#testing) and [docs/TESTING.md](docs/TESTING.md).
 

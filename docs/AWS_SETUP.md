@@ -34,11 +34,11 @@ Repeat for the landing bucket, or reuse the credential.
 ```sql
 SHOW EXTERNAL LOCATIONS;
 ```
-Then create the landing volume on S3 (see `setup/01_unity_catalog.sql`):
-```sql
-CREATE EXTERNAL VOLUME insurance_dev.bronze.landing_vol
-  LOCATION 's3://<landing-bucket>/landing';
+Then create the catalog and the landing volume on S3. `<landing-bucket>` is the Terraform output `landing_bucket`:
+```bash
+python scripts/apply_sql.py dev <warehouse_id> setup/01_unity_catalog.sql setup/02_landing_external_volume.sql --landing-bucket <landing-bucket>
 ```
+Without AWS use `setup/02_landing_managed_volume.sql` instead (no flag). The full walkthrough is in [docs/GETTING_STARTED.md](GETTING_STARTED.md).
 The pipelines read `/Volumes/insurance_dev/bronze/landing_vol`, so no code change is needed.
 Upload data with `data/generator/upload_to_volume.sh`, then full-refresh the pipelines once.
 

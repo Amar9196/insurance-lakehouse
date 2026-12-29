@@ -112,3 +112,10 @@ def test_all_referenced_files_exist():
 def test_pipelines_are_serverless_and_triggered():
     for name, p in pipelines().items():
         assert p["serverless"] is True and p["continuous"] is False, name
+
+
+def test_warehouse_variable_is_looked_up_by_name_and_overridable():
+    var = load(ROOT / "databricks.yml")["variables"]["warehouse_id"]
+    assert var["lookup"]["warehouse"] == "Serverless Starter Warehouse"
+    assert "default" not in var
+    assert "BUNDLE_VAR_warehouse_id" in var["description"]
