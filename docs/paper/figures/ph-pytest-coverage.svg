@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 150" width="400" height="150" font-family="Helvetica, Arial, sans-serif">
+<rect x="4" y="4" width="392" height="142" fill="#f4f4f4" stroke="#777" stroke-width="2" stroke-dasharray="8 5"/>
+<text x="200" y="62" text-anchor="middle" font-size="15" font-weight="bold" fill="#333">PLACEHOLDER: screenshot pending</text>
+<text x="200" y="88" text-anchor="middle" font-size="14" font-weight="bold" fill="#333">(pytest result and coverage report)</text>
+</svg>
