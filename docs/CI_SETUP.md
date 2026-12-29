@@ -18,6 +18,7 @@ repository has Databricks credentials.
    | Secret | `DATABRICKS_CLIENT_ID` | the service principal application ID |
    | Secret | `DATABRICKS_CLIENT_SECRET` | the OAuth secret |
    | Variable (optional) | `DATABRICKS_DEPLOY` | `true` to enable deploy on merge to `main` |
+   | Variable (optional) | `DATABRICKS_ACCEPTANCE` | `true` to allow the manual `Acceptance` workflow (runs jobs, costs credits; see `docs/TESTING.md`) |
 
 ## Notes
 - Validation needs only read access. Deployment creates its own copy of the pipelines, jobs and

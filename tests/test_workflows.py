@@ -19,7 +19,7 @@ def run_lines(job):
     return [s.get("run", "") for s in job["steps"]]
 
 
-@pytest.mark.parametrize("name", ["ci.yml", "deploy.yml", "deploy-prod.yml"])
+@pytest.mark.parametrize("name", ["ci.yml", "deploy.yml", "deploy-prod.yml", "acceptance.yml"])
 def test_workflow_parses_with_jobs(name):
     wf = load(name)
     assert wf["name"] and wf["jobs"]
@@ -99,3 +99,21 @@ def test_deploy_prod_validates_before_deploying():
     deploy = runs.index("databricks bundle deploy -t prod")
     assert validate < deploy
 
+
+
+def test_acceptance_is_manual_only_and_gated():
+    wf = load("acceptance.yml")
+    assert set(triggers(wf)) == {"workflow_dispatch"}
+    job = wf["jobs"]["acceptance"]
+    assert "vars.DATABRICKS_HOST != ''" in job["if"]
+    assert "vars.DATABRICKS_ACCEPTANCE == 'true'" in job["if"]
+    assert job["environment"] == "dev"
+
+
+def test_acceptance_runs_the_marked_suite_with_oauth_m2m():
+    job = load("acceptance.yml")["jobs"]["acceptance"]
+    assert 'pip install -e ".[acceptance,dev]"' in run_lines(job)
+    step = next(s for s in job["steps"] if s.get("run", "").startswith("pytest"))
+    assert step["run"] == "pytest tests/acceptance -m acceptance -rs"
+    assert step["env"]["DATABRICKS_AUTH_TYPE"] == "oauth-m2m"
+    assert "secrets.DATABRICKS_CLIENT_SECRET" in step["env"]["DATABRICKS_CLIENT_SECRET"]

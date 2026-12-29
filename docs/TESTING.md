@@ -27,11 +27,89 @@ omission is `dashboards/build_dashboard.py`, which its tests run in a subprocess
 | `create_auto_cdc_flow` semantics, `expect_*` row dropping | Done by the pipeline engine. Rule expressions are tested on batch DataFrames. |
 | `terraform plan` | Needs AWS credentials and provider downloads. Run it manually. `tests/infra/test_terraform.py` runs `fmt -check` and `validate` when the `terraform` binary exists, plus static variable checks. |
 
-## Acceptance tests
+## Test pyramid and commands
+| Tier | Needs | Command |
+| --- | --- | --- |
+| Unit: pure Python, config, YAML, SQL text, dashboard JSON, terraform static checks | Python 3.10+ | `pip install -e ".[dev]"` then `ruff check . && pytest` |
+| Unit: local Spark (marker `spark`) | Java 17 | `pytest -m spark` |
+| Coverage | Java 17 for the Spark part | `pytest --cov --cov-report=term-missing` |
+| Acceptance: live `dev` workspace (marker `acceptance`) | Databricks workspace and AWS, see below | `pip install -e ".[acceptance]"` then `pytest tests/acceptance -m acceptance -rs` |
+The default `pytest` never runs acceptance tests. `pyproject.toml` sets `addopts = "-m 'not acceptance'"`,
+and `tests/acceptance/conftest.py` marks everything under that directory. Passing `-m acceptance`
+on the command line replaces the default expression. Without it the tests are deselected, so the
+no-credentials unit suite cannot be skipped or broken by them. With `-m acceptance` but no
+credentials, every test skips with the message "Acceptance tests need Databricks credentials ...".
+`tests/test_acceptance_helpers.py` runs in the default suite: it tests the harness helpers with fake
+SDK objects and proves the marker exclusion with a `pytest --collect-only` subprocess.
 
-Acceptance tests (marker `acceptance`) need a deployed Databricks dev target and are a separate
-deliverable from the unit suite. They are not part of the default `pytest` run. Unit test
-docstrings that mention them refer to that tier.
+## Acceptance suite
+### Prerequisites
+1. A provisioned `dev` target: AWS buckets and external location (`docs/AWS_SETUP.md`), catalog
+   setup (`setup/01_unity_catalog.sql`), and generated data in the landing volume (README "Run it",
+   steps 2 and 3):
+   ```bash
+   python data/generator/generate.py --out data/generated --days 90 --customers 5000
+   data/generator/upload_to_volume.sh data/generated insurance_dev
+   ```
+   The suite skips with a hint if `/Volumes/<catalog>/bronze/landing_vol` is empty.
+2. A SQL warehouse named `Serverless Starter Warehouse` (the lookup in `databricks.yml`), or set
+   `ACCEPTANCE_WAREHOUSE_ID`.
+3. The Databricks CLI on `PATH` and authentication, either:
+   - `databricks auth login --host https://<your-workspace>.cloud.databricks.com`, or
+   - the same variables as `.github/workflows/deploy.yml`: `DATABRICKS_HOST`,
+     `DATABRICKS_AUTH_TYPE=oauth-m2m`, `DATABRICKS_CLIENT_ID`, `DATABRICKS_CLIENT_SECRET`
+     (service principal setup in `docs/CI_SETUP.md`).
+   The Databricks SDK (`pip install -e ".[acceptance]"`) reads the same configuration.
+4. Optional: apply `monitoring/01_health_views.sql` so the `ds_health` and `ds_jobruns` dashboard
+   datasets run instead of skipping.
+### Environment variables
+| Variable | Default | Effect |
+| --- | --- | --- |
+| `ACCEPTANCE_CATALOG` | `insurance_dev` | Catalog to test. Passed to the bundle as `--var catalog=...`. |
+| `ACCEPTANCE_WAREHOUSE_ID` | lookup by name | SQL warehouse for assertions. |
+| `ACCEPTANCE_SKIP_DEPLOY` | unset | `1` reuses the already deployed dev bundle. |
+| `ACCEPTANCE_SKIP_RUN` | unset | `1` asserts on the latest finished job runs and current tables without starting jobs. The "new row" assertions skip. |
+| `ACCEPTANCE_DESTROY` | unset | `1` runs `databricks bundle destroy -t dev --auto-approve` at the end. |
+| `ACCEPTANCE_MIN_CUSTOMERS`, `ACCEPTANCE_MAX_CUSTOMERS` | `1`, `1000000` | Range for current customers in `dim_customer`. Narrow it to your generator run (`--customers`, `--new-per-day`). |
+### Deploy or reuse
+The default deploys (`databricks bundle deploy -t dev`) at the start of the session, because the
+tests must exercise the code in the checked-out branch. `ACCEPTANCE_SKIP_DEPLOY=1` reuses the
+deployed bundle for fast reruns. The `dev` target is `mode: development`, so resources are named
+`[dev <user>] ...` and schedules are paused: a deploy never touches prod or another developer's copy.
+The suite starts one batch job run and one ML job run per session and every test reads those results.
+### What the tests check
+| File | Checks |
+| --- | --- |
+| `test_batch_job.py` | `batch_job` result is SUCCESS and tasks `bronze`, `silver`, `gold`, `dq_gate` are all SUCCESS. |
+| `test_gold_quality.py` | `ops.dq_gold_checks` has no row with `status = 'FAIL' AND severity = 'ERROR'` (the predicate of `batch/jobs/dq_gate.sql`); all 8 check names exist; WARN failures are printed, not failed. |
+| `test_gold_tables.py` | 12 gold tables are non-empty; `dim_coverage` = 5; `dim_date` = 1826; current `dim_customer` rows inside the configured range and equal to distinct `silver.customers`; `fact_claim` equals distinct `silver.claims`; `sum(mart_claim_severity.claim_count)` equals `count(fact_claim)`; quarantine share below 10% per entity (generator dirty rate is 1%). |
+| `test_ml_job.py` | `train` and `score` SUCCESS; `ml.claim_severity_metrics` grows by exactly 1; newest row has `model_cv_mae > 0`, `baseline_cv_mae > 0`, finite `improvement_pct`; `max(scored_at)` of `gold.claim_severity_predictions` is later than before the run; predictions count equals the `feature_sql` row count with unique `claim_id`; alias `champion` exists. |
+| `test_dashboard_queries.py` | Each of the 11 dataset queries in `dashboards/insurance_kpis.lvdash.json` runs on the warehouse with catalog and schema `gold`, as in `resources/dashboard.yml`. Batch and ML datasets (`ds_loss`, `ds_freq`, `ds_sev`, `ds_dq`, `ds_pred`, `ds_metrics`) must return at least one row. `ds_health` and `ds_jobruns` must execute (skip when the monitoring views are missing). Streaming datasets skip when their tables are missing. |
+The stream job and pipeline are out of scope (they need Kinesis and cost about $0.72 per day).
+### Dry-run explanation (what a run does, in order)
+1. Skip checks: tests are selected by `-m acceptance`; the SDK, the `databricks` CLI and a working
+   login (`current_user.me()`) must exist, otherwise everything skips with the credentials message.
+2. `bundle` fixture: deploys to `dev`, reads job ids from `databricks bundle summary -t dev --output json`.
+3. `batch_run`: checks the landing volume has files, runs `batch_job`, waits up to 60 minutes.
+4. Batch tests then query the warehouse; none of them writes anything.
+5. `ml_run`: records the metrics row count and `max(scored_at)`, runs `ml_job`, which appends a metrics row and rewrites the predictions table.
+6. ML tests compare to the recorded values. Dashboard tests run each dataset query wrapped as `SELECT * FROM (<query>) LIMIT 5`.
+7. Teardown destroys the bundle only when `ACCEPTANCE_DESTROY=1`.
+Not run here: the suite needs a live workspace and AWS, which this environment lacks. Only the
+offline checks were run: `python -m compileall tests/acceptance`, `ruff check .`, default `pytest`
+(acceptance deselected), `pytest tests/acceptance -m acceptance -rs` (all skipped with the message).
+### Cost and cleanup
+One run starts the three batch pipelines and an ML training, which use Databricks credits (the
+batch job is incremental, the ML job is small). Nothing is dropped after a run, because the tests
+are repeatable by design: pipelines are incremental, the predictions table is overwritten, and the
+metrics table is append-only, so the tests compare to a snapshot taken before the run instead of an
+absolute count. The deployed `[dev <user>]` bundle stays in place (schedules paused, no idle cost).
+Use `ACCEPTANCE_DESTROY=1` to remove it. Destroying the bundle does not drop the catalog tables.
+### GitHub Actions
+`.github/workflows/acceptance.yml` is `workflow_dispatch` only (never on push or pull request). The
+job runs only when the repository variable `DATABRICKS_HOST` is set and `DATABRICKS_ACCEPTANCE` is
+`true`, in the `dev` environment, with the same oauth-m2m secrets as `deploy.yml`.
+The `dev` workspace must already have landing data and the warehouse.
 
 ## Coverage figure
 

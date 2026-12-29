@@ -15,6 +15,7 @@ dev = [
   "pyyaml>=6", "pandas>=2", "numpy>=1.26", "scikit-learn>=1.4",
 ]
 
+acceptance = ["databricks-sdk>=0.30"]
 [tool.setuptools.packages.find]
 where = ["src"]
 
@@ -29,6 +30,7 @@ select = ["E", "F", "I", "B"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src", "scripts", "ml/claim_severity"]
+addopts = "-m 'not acceptance'"
 markers = [
   "spark: needs a local SparkSession (pyspark and Java)",
   "acceptance: needs a deployed Databricks dev target",

@@ -123,6 +123,8 @@ databricks bundle run batch_job -t dev
 #    run governance/01_pii_masking.sql and governance/02_grants.sql
 ```
 
+Test tiers, prerequisites and the live acceptance suite: [docs/TESTING.md](docs/TESTING.md).
+
 Streaming demo (Kinesis costs about $0.72 per day while it exists):
 
 ```bash
