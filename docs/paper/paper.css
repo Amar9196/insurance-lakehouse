@@ -5,7 +5,7 @@ body { font-family: "Times New Roman", Times, "Liberation Serif", serif; line-he
 header.front { text-align: center; margin-bottom: 10pt; }
 h1 { font-size: 20pt; font-weight: bold; line-height: 1.12; margin: 0 0 8pt; }
 #authors { font-size: 11pt; font-style: italic; margin: 0; }
-main { column-count: 2; column-gap: 0.25in; column-fill: balance; }
+main { padding-right: 3px; column-count: 2; column-gap: 0.25in; column-fill: balance; }
 p { text-align: justify; margin: 0 0 5pt; hyphens: auto; }
 section { margin: 0; }
 h2 { font-size: 9.5pt; font-weight: normal; font-variant: small-caps; text-transform: none; text-align: center; margin: 9pt 0 4pt; letter-spacing: .02em; break-after: avoid; }
@@ -35,3 +35,5 @@ ol.refs li { overflow-wrap: anywhere; }
 ol.refs { list-style: none; counter-reset: ref; padding-left: 0; text-align: left; }
 ol.refs li { counter-increment: ref; padding-left: 2em; text-indent: -2em; text-align: left; }
 ol.refs li::before { content: "[" counter(ref) "]"; display: inline-block; width: 2em; text-indent: 0; }
+header.front, section#abstract, section#keywords { padding-right: 3px; overflow: visible; }
+p, li { overflow: visible; }
