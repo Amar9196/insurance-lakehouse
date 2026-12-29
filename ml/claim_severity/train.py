@@ -2,7 +2,8 @@
 
 The target is log(1 + claim amount) because amounts are right-skewed. Quality is measured with
 5-fold cross-validation and compared with a baseline that always predicts the mean. The new model
-version gets the alias `champion` when it beats the baseline, or when no champion exists yet.
+version gets the alias `champion` when no champion exists yet, or when its cross-validated MAE is
+strictly lower than the current champion's (and the baseline's).
 """
 
 import argparse
@@ -11,6 +12,7 @@ import sys
 
 import mlflow
 import numpy as np
+from mlflow.exceptions import MlflowException
 from mlflow.models import infer_signature
 from mlflow.tracking import MlflowClient
 from pyspark.sql import SparkSession
@@ -29,6 +31,7 @@ parser.add_argument("--code-dir", default=os.getcwd(), help="folder that holds f
 args = parser.parse_args()
 sys.path.insert(0, args.code_dir)
 from features import CATEGORICAL, FEATURE_COLUMNS, NUMERIC, TARGET, feature_sql  # noqa: E402
+from promotion import is_alias_not_found, should_promote  # noqa: E402
 
 catalog = args.catalog
 model_name = f"{catalog}.ml.claim_severity"
@@ -86,16 +89,35 @@ with mlflow.start_run(run_name="gradient_boosting") as run:
 
 client = MlflowClient()
 version = info.registered_model_version
-has_champion = True
+champion_cv_mae = None
 try:
-    client.get_model_version_by_alias(model_name, "champion")
-except Exception:
+    champion_version = client.get_model_version_by_alias(model_name, "champion").version
+    has_champion = True
+except MlflowException as exc:
+    if not is_alias_not_found(exc):
+        raise
     has_champion = False
-if improvement > 0 or not has_champion:
+if has_champion:
+    rows = (
+        spark.table(f"{catalog}.ml.claim_severity_metrics")
+        .filter(F.col("model_version") == str(champion_version))
+        .orderBy(F.col("trained_at").desc())
+        .limit(1)
+        .collect()
+    )
+    if not rows:
+        raise RuntimeError(
+            f"no metrics row for champion version {champion_version} in "
+            f"{catalog}.ml.claim_severity_metrics; refusing to compare blindly"
+        )
+    champion_cv_mae = rows[0]["model_cv_mae"]
+    print(f"champion version {champion_version} cv_mae {champion_cv_mae}")
+new_cv_mae = scores["gradient_boosting"]["cv_mae"]
+if should_promote(new_cv_mae, champion_cv_mae, has_champion, scores["baseline_mean"]["cv_mae"]):
     client.set_registered_model_alias(model_name, "champion", version)
     print(f"alias champion -> version {version}")
 else:
-    print(f"version {version} not promoted: it does not beat the baseline")
+    print(f"version {version} not promoted: it does not beat the champion and the baseline")
 
 # Keep the evaluation next to the model so the dashboard can show it.
 metrics_row = [
