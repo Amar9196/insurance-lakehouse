@@ -228,12 +228,23 @@ and pushes to `main`. The profile avatar is masked.
 **GitHub Actions, CI run #59.** Push to `main` (merge of pull request #28), success in 1 min 28 s: `python`
 1 min 21 s, `terraform` 15 s, `bundle` 10 s.
 
+![Acceptance runs](images/github_actions_acceptance_runs.png)
+**GitHub Actions, Acceptance workflow.** Two manual runs on `main`, both green: #2 (10 min 1 s) and #1 (1 min 49 s).
+The profile avatar is masked.
+
+![Acceptance run detail](images/github_actions_acceptance_run_detail.png)
+**GitHub Actions, Acceptance run #2.** Manually triggered at commit `9ce91a6` on `main`, success in 10 min 1 s, one
+job `acceptance` (9 min 37 s). The avatars are masked.
+
+![Acceptance run log](images/github_actions_acceptance_run_log.png)
+**Acceptance run #2, pytest log.** 54 items collected, one WARN line for `fact_claim_policy_resolved` (1 rows),
+3 skips (streaming dashboard datasets, stream pipeline out of scope), 51 passed, 3 skipped in 522.21 s (8 min 42 s).
+
 **Design (not a recorded result).** Three tiers: unit tests (pure Python and local Spark, no credentials), static infrastructure and configuration checks (Terraform `fmt` and `validate`, `bundle validate` for dev and prod), and a live acceptance suite on the `dev` workspace. The acceptance suite is manual only. It runs one `batch_job` and one `ml_job`, then checks job state, 12 Gold tables, the 20 Gold quality checks, ML metrics and predictions, and 11 dashboard queries. Streaming and prod are out of scope. Flowcharts are in [DESIGN.md](DESIGN.md) sections 7, 10 and 11, and commands are in [TESTING.md](TESTING.md).
 
-**Results.** Final-review run against dev (commit 07d3987, report of the other session): 54 passed, 0 failed, 0 skipped in 7 min 03 s. Earlier run 2 (29 December 11:56 IST, no commit tied): 53 passed, 0 failed, 0 skipped in 408.35 s (6 min 48 s). Newest `ops.dq_gold_checks` read (29 Dec 16:03 IST, dev): 20 checks, 19 pass, 1 WARN fail (`fact_claim_policy_resolved`, 1 of 162 rows); the acceptance test requires all 20 check names. Acceptance cost per run: not measured. Unit result: 292 passed, 0 skipped, 54 acceptance tests deselected, coverage 99% over 701 statements (final-review run, commit cbe0878). Earlier baseline: 276 passed, 53 deselected, 691 statements (f1f65a5).
+**Results.** Newest acceptance run: GitHub Actions Acceptance #2 (commit 9ce91a6): 51 passed, 0 failed, 3 skipped (streaming dashboard datasets, out of scope) in 522.21 s (8 min 42 s). Final-review run against dev (commit 07d3987, report of the other session): 54 passed, 0 failed, 0 skipped in 7 min 03 s. Earlier run 2 (29 December 11:56 IST, no commit tied): 53 passed, 0 failed, 0 skipped in 408.35 s (6 min 48 s). Newest `ops.dq_gold_checks` read (29 Dec 16:03 IST, dev): 20 checks, 19 pass, 1 WARN fail (`fact_claim_policy_resolved`, 1 of 162 rows); the acceptance test requires all 20 check names. Acceptance cost per run: not measured. Unit result: 292 passed, 0 skipped, 54 acceptance tests deselected, coverage 99% over 701 statements (final-review run, commit cbe0878). Earlier baseline: 276 passed, 53 deselected, 691 statements (f1f65a5).
 
 Screenshots still to capture:
-1. GitHub Actions `Acceptance` run summary (manual run on the `dev` environment, with the `-rs` skip reasons).
-2. GitHub Actions `Deploy (prod)` run or workflow page showing the `require-main` job and the `prod` environment approval (optional).
-3. Dashboard overview page with the quality table showing all 20 checks. This replaces `dashboard_overview_quality.png`, which shows the older 8-row table and appears in section 1 of this gallery. The 20-row check table is shown in section 4.
-4. Batch job run with the `dq_gate` task for the run that the acceptance suite started.
+1. GitHub Actions `Deploy (prod)` run or workflow page showing the `require-main` job and the `prod` environment approval (optional).
+2. Dashboard overview page with the quality table showing all 20 checks. This replaces `dashboard_overview_quality.png`, which shows the older 8-row table and appears in section 1 of this gallery. The 20-row check table is shown in section 4.
+3. Batch job run with the `dq_gate` task for the run that the acceptance suite started.
