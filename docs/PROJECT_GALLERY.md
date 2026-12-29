@@ -27,6 +27,25 @@ Claims opened and paid per 5-minute window, and fraud alerts by rule.
 **Streaming page, lower half.** The fraud alert table (repeated first notice of loss within 24 hours)
 and quarantined events by the quality rule they failed.
 
+![Pipeline health KPIs](images/dashboard_pipeline_health_kpis.png)
+**Pipeline health page.** 34 pipeline updates, 1 failed, a 97.1% success rate and an 86.75 s average
+update duration. The failed update belongs to `insurance-stream-dev` (3 succeeded, 1 failed of 4);
+the other three pipelines show 10 successful updates each. Data comes from the Databricks system tables.
+
+![Pipeline health job runs](images/dashboard_pipeline_health_jobs.png)
+**Pipeline health page, job runs.** Ten job runs on 29 December, all `SUCCEEDED`. The
+`insurance-batch-daily-dev` runs took 204 to 205 s and the `insurance-ml-severity-dev` runs 75 to 92 s.
+The run ID column is masked.
+
+![Claim severity model KPIs](images/dashboard_claim_severity_model.png)
+**Claim severity model page.** Cross-validated MAE of $2.23k for the model against $2.58k for the
+baseline, 13.52% lower, trained on 159 claims. The charts compare average actual and predicted
+claim amount by claim type and show the error by type on the training claims.
+
+![Claim severity predictions](images/dashboard_claim_severity_predictions.png)
+**Claim severity model page, predictions table.** Claims with actual and predicted amount, scored on
+the training claims, so the cross-validated figures above are the accuracy measure. Seven pages of rows.
+
 ## 2. Orchestration
 
 ![Jobs and pipelines](images/jobs_pipelines_list.png)
@@ -48,6 +67,11 @@ The run read 59,531 rows across 38 queries. Three pipeline tasks and one SQL tas
 ![Batch job tasks](images/job_batch_run_tasks.png)
 **Batch job task list.** Task types, resources and dependencies. The gate is a SQL file that fails the
 run when an ERROR-level check fails.
+
+![Prod jobs and pipelines](images/jobs_pipelines_prod.png)
+**Jobs and Pipelines in prod.** The `insurance-batch-prod`, `insurance-gold-prod` and
+`insurance-silver-prod` pipelines show a successful run, and the `insurance-stream-prod` job has a paused
+schedule. Prod is deployed from `main` only, after approval. The "Run as" column is masked.
 
 ## 3. Pipelines
 
@@ -134,6 +158,15 @@ quarantine tables and the checkpoints volume.
 `is_current`. Closed rows carry a `valid_to` date and `is_current = false`; the open row for each
 customer has `valid_to = null` and `is_current = true`, the SCD Type 2 history built by AUTO CDC.
 
+![Prod catalog schemas](images/catalog_prod_schemas.png)
+**Catalog tree with `insurance_prod`.** The prod catalog next to `insurance_dev`, with the bronze,
+default, gold, information_schema, ops, ref and silver schemas.
+
+![DQ checks query](images/sql_dq_gold_checks_20_rows.png)
+**`ops.dq_gold_checks` query result.** All 20 Gold checks: 19 `PASS` at `ERROR` severity and one `FAIL`
+at `WARN` severity, `fact_claim_policy_resolved` (1 of 162 claims). Claims with an unresolved policy stay
+in the marts as `UNKNOWN`. Checked at 2026-12-29 10:33 UTC.
+
 ## 5. Cloud integration
 
 ![External locations](images/uc_external_locations.png)
@@ -152,22 +185,55 @@ the `kinesis_reader` service credential.
 **GitHub repository.** Main branch with 44 commits, the CI workflows, and a successful `dev`
 deployment check. The work was merged through pull requests from feature branches.
 
-## 7. Testing
+## 7. Machine learning
+![MLflow experiments](images/mlflow_experiments_list.png)
+**MLflow experiments.** One experiment, `insurance-lakehouse-claim-severity`, last modified
+2026-12-29 16:04:30 IST. The creator column is masked.
 
-Text outline only. No test screenshots have been captured yet. They are taken after the final verification and acceptance runs, with the workspace host, emails and IDs masked, and they are not committed from `Screenshots/`.
+![MLflow runs](images/mlflow_experiment_runs.png)
+**MLflow experiment runs.** Seven `gradient_boosting` runs of 5.7 to 6.3 s, each linked to a model
+version in `insurance_dev.ml.claim_severity`.
+
+![Champion alias](images/uc_model_champion_alias.png)
+**Unity Catalog model.** `insurance_dev.ml.claim_severity` has seven versions. Version 7 holds the
+`champion` alias. A new version is promoted only when it beats the current champion. The registering
+user in the activity log is masked.
+
+![Claim severity predictions table](images/table_claim_severity_predictions.png)
+**`gold.claim_severity_predictions`.** Ten rows from the SQL editor with actual amount, predicted amount,
+model version 7 and absolute error, for example `CLM00000079`: 5584.45 actual, 5861.48 predicted.
+
+## 8. Testing
+
+Screenshots below come from the 29 December runs. Terminal and GitHub captures have emails, local paths, account IDs and avatars masked. The text that follows the screenshots lists the shots still missing.
+
+![Unit test run](images/pytest_cov_start.png)
+**Unit and static tier, start.** `pytest --cov` collected 346 items, deselected the 54 acceptance tests and
+selected 292. Test files run from `tests/infra/test_terraform.py` to `tests/test_workflows.py`. Masked lines hide the
+working directory.
+
+![Coverage summary](images/pytest_coverage_summary.png)
+**Coverage summary.** 292 passed, 54 deselected, 1 warning in 26.02 s. Coverage is 99% over 701
+statements, 1 missed line and 2 partial branches (`generator/batch.py` and `events/generator.py`).
+
+![Terraform plan](images/terraform_plan_no_changes.png)
+**Terraform plan.** `terraform plan` against the project buckets reports no changes: the infrastructure
+matches the configuration. The caller identity, account ID and budget lines are masked.
+
+![CI runs](images/github_actions_ci_runs.png)
+**GitHub Actions, CI workflow.** 59 runs of `ci.yml`, all green in the visible rows, for pull requests
+and pushes to `main`. The profile avatar is masked.
+
+![CI run detail](images/github_actions_ci_run_detail.png)
+**GitHub Actions, CI run #59.** Push to `main` (merge of pull request #28), success in 1 min 28 s: `python`
+1 min 21 s, `terraform` 15 s, `bundle` 10 s.
 
 **Design (not a recorded result).** Three tiers: unit tests (pure Python and local Spark, no credentials), static infrastructure and configuration checks (Terraform `fmt` and `validate`, `bundle validate` for dev and prod), and a live acceptance suite on the `dev` workspace. The acceptance suite is manual only. It runs one `batch_job` and one `ml_job`, then checks job state, 12 Gold tables, the 20 Gold quality checks, ML metrics and predictions, and 11 dashboard queries. Streaming and prod are out of scope. Flowcharts are in [DESIGN.md](DESIGN.md) sections 7, 10 and 11, and commands are in [TESTING.md](TESTING.md).
 
 **Results.** Final-review run against dev (commit 07d3987, report of the other session): 54 passed, 0 failed, 0 skipped in 7 min 03 s. Earlier run 2 (29 December 11:56 IST, no commit tied): 53 passed, 0 failed, 0 skipped in 408.35 s (6 min 48 s). Newest `ops.dq_gold_checks` read (29 Dec 16:03 IST, dev): 20 checks, 19 pass, 1 WARN fail (`fact_claim_policy_resolved`, 1 of 162 rows); the acceptance test requires all 20 check names. Acceptance cost per run: not measured. Unit result: 292 passed, 0 skipped, 54 acceptance tests deselected, coverage 99% over 701 statements (final-review run, commit cbe0878). Earlier baseline: 276 passed, 53 deselected, 691 statements (f1f65a5).
 
-Screenshots to capture later:
-
-1. Terminal `pytest --cov --cov-report=term-missing` summary (unit and static tier: passed, skipped, coverage). Needs the user's screenshot (terminal capture); the numbers are in the Results paragraph.
-2. GitHub Actions `CI` run showing the `python`, `terraform` and `bundle` jobs.
-3. GitHub Actions `Acceptance` run summary (manual run on the `dev` environment, with the `-rs` skip reasons).
-4. GitHub Actions `Deploy (prod)` run or workflow page showing the `require-main` job and the `prod` environment approval (optional).
-5. Dashboard overview page with the quality table showing all 20 checks. This replaces `dashboard_overview_quality.png`, which shows the older 8-row table and appears in section 1 of this gallery.
-6. `ops.dq_gold_checks` query result (20 rows, with the WARN row).
-7. Batch job run with the `dq_gate` task for the run that the acceptance suite started.
-8. MLflow experiment run and the `ml.claim_severity_metrics` table (CV MAE, baseline MAE, `promoted`, champion alias). Measured 29 Dec (dev): champion alias is version 7 (trained 16:04 IST), 159 training rows, baseline CV MAE 2581.30, model CV MAE 2232.22, 13.52% lower, promoted. Version 6 differed (2302.87 vs 2590.92, 11.1%) and is not the champion. Screenshot itself still needed from the user.
-9. Unity Catalog model page showing the `champion` alias.
+Screenshots still to capture:
+1. GitHub Actions `Acceptance` run summary (manual run on the `dev` environment, with the `-rs` skip reasons).
+2. GitHub Actions `Deploy (prod)` run or workflow page showing the `require-main` job and the `prod` environment approval (optional).
+3. Dashboard overview page with the quality table showing all 20 checks. This replaces `dashboard_overview_quality.png`, which shows the older 8-row table and appears in section 1 of this gallery. The 20-row check table is shown in section 4.
+4. Batch job run with the `dq_gate` task for the run that the acceptance suite started.
