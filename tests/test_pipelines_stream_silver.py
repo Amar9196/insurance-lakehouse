@@ -101,11 +101,34 @@ def test_passes_expr_keeps_only_rows_passing_every_rule(spark, ss):
     assert kept == [good]
 
 
-def test_event_ts_not_future_boundaries(spark, ss):
-    ok_soon = claim(event_ts=iso(timedelta(hours=23)))
-    too_far = claim(event_ts=iso(timedelta(hours=26)))
-    past = claim(event_ts=iso(timedelta(days=-30)))
-    assert passing(spark, ss, "claim_events", [ok_soon, too_far, past]) == [ok_soon, past]
+@pytest.mark.parametrize("name", ["claim_events", "telematics_events"])
+def test_event_ts_not_future_boundaries(spark, ss, name):
+    make = claim if name == "claim_events" else tele
+    ok_soon = make(event_ts=iso(timedelta(minutes=4)))
+    past = make(event_ts=iso(timedelta(days=-30)))
+    too_far = [
+        make(event_ts=iso(timedelta(minutes=10))),
+        make(event_ts=iso(timedelta(hours=23))),
+        make(event_ts="2099-01-01T00:00:00.000+00:00"),
+    ]
+    assert passing(spark, ss, name, [ok_soon, *too_far, past]) == [ok_soon, past]
+
+
+def test_future_bound_constant_used_by_both_streams(ss):
+    assert ss.MAX_FUTURE_SECONDS == 300
+    for name in ss.EVENTS:
+        assert ss.EVENTS[name]["rules"]["event_ts_not_future"].endswith("+ 300")
+
+
+def test_future_telematics_event_is_quarantined_with_rule_name(spark, ss):
+    parsed = ss._parse(
+        bronze(spark, [tele(event_ts=iso(timedelta(hours=1))), tele()]), "telematics_events"
+    )
+    rows = parsed.withColumn(
+        "_failed_rules", ss._failed_rules_col(rules_of(ss, "telematics_events"))
+    ).collect()
+    assert rows[0]._failed_rules == ["event_ts_not_future"]
+    assert rows[1]._failed_rules == []
 
 
 @pytest.mark.parametrize(

@@ -8,6 +8,9 @@ Quality rules run first on every parsed row. Only rows that pass all rules are w
 deduplicated (one row per `event_id` within a 10 minute event-time watermark), so a malformed
 event can neither advance the watermark nor collapse into another malformed event. Quarantine
 reads the parsed rows before any deduplication and keeps every failing row.
+`event_ts_not_future` rejects events more than MAX_FUTURE_SECONDS (5 minutes, half the watermark)
+ahead of the current time, so one far-future timestamp cannot push the watermark forward and make
+later normal events count as late.
 """
 
 import dlt
@@ -15,6 +18,10 @@ from pyspark.sql import functions as F
 
 CATALOG = spark.conf.get("catalog_name")  # noqa: F821 (provided by the pipeline runtime)
 WATERMARK = "10 minutes"
+MAX_FUTURE_SECONDS = 300
+EVENT_TS_NOT_FUTURE = (
+    f"unix_timestamp(event_ts) <= unix_timestamp(current_timestamp()) + {MAX_FUTURE_SECONDS}"
+)
 
 EVENTS = {
     "claim_events": {
@@ -37,9 +44,7 @@ EVENTS = {
             "event_type_valid": "event_type IN ('FNOL','UPDATED','APPROVED','REJECTED','PAID')",
             "amount_positive": "amount > 0",
             "event_ts_present": "event_ts IS NOT NULL",
-            "event_ts_not_future": (
-                "unix_timestamp(event_ts) <= unix_timestamp(current_timestamp()) + 86400"
-            ),
+            "event_ts_not_future": EVENT_TS_NOT_FUTURE,
         },
     },
     "telematics_events": {
@@ -64,6 +69,7 @@ EVENTS = {
             "speed_plausible": "speed BETWEEN 0 AND 250",
             "location_valid": "latitude BETWEEN -90 AND 90 AND longitude BETWEEN -180 AND 180",
             "event_ts_present": "event_ts IS NOT NULL",
+            "event_ts_not_future": EVENT_TS_NOT_FUTURE,
         },
     },
 }
