@@ -7,7 +7,7 @@ All diagrams are Mermaid and render natively on GitHub.
 
 ## 1. End-to-End Architecture
 
-The platform has two ingestion paths into one governed lakehouse. Batch files are generated from open datasets, land in S3, and are loaded with Auto Loader. Claim and telematics events are published to Kinesis and read with Structured Streaming. Both paths feed the same Bronze, Silver, and Gold layers in Unity Catalog, which store their data on S3 through an IAM role. A SQL warehouse serves the Gold layer to the AI/BI dashboard.
+The platform has two ingestion paths into one governed lakehouse. Batch files are generated from open datasets, land in S3, and are loaded with Auto Loader. Claim and telematics events are published to Kinesis and read with Structured Streaming. Both paths feed the same Bronze, Silver, and Gold layers in Unity Catalog, which store their data on S3 through a Unity Catalog storage credential. A SQL warehouse serves the Gold layer to the AI/BI dashboard.
 
 ```mermaid
 flowchart LR
@@ -20,7 +20,7 @@ flowchart LR
         B1[("S3 Landing<br/>batch files")]
         B2["Kinesis Data Streams"]
         B3[("S3 Lake<br/>UC storage + checkpoints")]
-        B4["IAM Role"]
+        B4["UC storage credential<br/>(IAM role)"]
     end
 
     subgraph DBX["Databricks + Unity Catalog"]
@@ -47,12 +47,11 @@ flowchart LR
 
 ## 2. Batch Pipeline Flow
 
-The batch pipeline runs daily as one Lakeflow Job. Auto Loader ingests new files into Bronze with audit metadata. Silver applies quality checks: valid rows are cleansed and deduplicated, and invalid rows go to a quarantine table. Gold builds SCD Type 2 dimensions for customers and policies, loads the claim, payment, and premium facts, and refreshes the KPI marts (loss ratio, claim frequency, claim severity). Reconciliation checks run at the end, and all quality results are stored in `ops.dq_results`.
+The batch pipeline runs daily as one Lakeflow Job. Auto Loader ingests new files into Bronze with audit metadata. Silver applies quality checks: valid rows are cleansed and deduplicated, and invalid rows go to a quarantine table. Gold builds SCD Type 2 dimensions for customers and policies, loads the claim, payment, and premium facts, and refreshes the KPI marts (loss ratio, claim frequency, claim severity). Reconciliation checks run at the end, and gold quality results are stored in `ops.dq_gold_checks`. A final gate task fails the job if any ERROR-severity check failed. The files in S3 are generated and uploaded outside the job.
 
 ```mermaid
 flowchart TD
-    S["Daily job trigger"] --> G["Generate and land files<br/>in S3"]
-    G --> I["Auto Loader ingest"]
+    S["Daily job trigger"] --> I["Auto Loader ingest<br/>(files already in S3 landing)"]
     I --> BR[("Bronze<br/>raw + metadata")]
     BR --> V{"Quality checks"}
     V -- pass --> SI[("Silver<br/>clean, deduplicated")]
@@ -62,9 +61,9 @@ flowchart TD
     D1 --> M["KPI marts<br/>loss ratio, frequency, severity"]
     D2 --> M
     M --> DQ["Reconciliation checks"]
-    DQ --> R["Dashboard refresh"]
-    V -.results.-> OPS[("ops.dq_results")]
-    DQ -.results.-> OPS
+    DQ --> GT["DQ gate<br/>fails job on ERROR"]
+    DQ -.results.-> OPS[("ops.dq_gold_checks")]
+    GT -.reads.-> OPS
 ```
 
 ---
@@ -176,23 +175,22 @@ erDiagram
 
 ## 6. AWS and Databricks Integration
 
-Terraform provisions the AWS resources: two S3 buckets, Kinesis streams, an IAM role, and budget alerts. The IAM role trusts Databricks through an external ID and is registered in Unity Catalog as a storage credential. External locations on that credential give Databricks governed access to both buckets without long-lived access keys. The event producer reads its configuration from Secrets Manager and publishes to Kinesis.
+Terraform provisions the AWS resources: two S3 buckets, Kinesis streams, budget alerts, and an optional IAM role that lets Databricks read Kinesis. The Unity Catalog storage credential and its S3 IAM role are not managed by Terraform. They are created through the Databricks automated external location setup (see `docs/AWS_SETUP.md`), which creates a least-privilege role, the storage credential, and the external location. External locations on that credential give Databricks governed access to both buckets without long-lived access keys. The event producer is a local script that publishes to Kinesis with the caller's AWS credentials. No secrets manager is used.
 
 ```mermaid
 flowchart LR
     TF["Terraform"] --> S3A[("S3 Landing")]
     TF --> S3B[("S3 Lake")]
     TF --> KN["Kinesis"]
-    TF --> IAM["IAM Role<br/>external ID trust"]
+    TF --> IAM["Kinesis access role"]
     TF --> BUD["AWS Budgets"]
-
-    IAM --> SC["UC Storage Credential"]
+    DBXS["Databricks automated<br/>external location setup"] --> SC["UC Storage Credential<br/>(IAM role)"]
     SC --> EL["UC External Locations"]
     EL --> S3A
     EL --> S3B
+    IAM --> KN
     KN --> DB["Databricks compute"]
-    SEC["Secrets Manager"] --> PROD["Event producer"]
-    PROD --> KN
+    PROD["Event producer"] --> KN
 ```
 
 ---
@@ -224,13 +222,13 @@ flowchart LR
 
 ## 8. Job Orchestration
 
-Two jobs run the platform. The batch job runs daily and executes seven tasks in order, from landing files to refreshing the dashboard. The streaming job runs the Bronze, Silver, and Gold stream stages. It uses `availableNow` triggers for scheduled runs and continuous mode for live demonstrations. The streaming fraud rules depend on batch-produced claim history, which links the two jobs.
+Two jobs run the platform. The batch job runs daily and executes four tasks in order: bronze, silver, gold, and the data quality gate. The KPI marts are built inside the gold pipeline. Landing files and refreshing the dashboard are not job tasks. The streaming job runs the Bronze, Silver, and Gold stream stages. It uses `availableNow` triggers for scheduled runs and continuous mode for live demonstrations. The streaming fraud rules depend on batch-produced claim history, which links the two jobs.
 
 ```mermaid
 flowchart LR
     subgraph JB["Batch Job (daily)"]
         direction LR
-        b1["land"] --> b2["bronze"] --> b3["silver"] --> b4["gold"] --> b5["marts"] --> b6["dq check"] --> b7["dashboard"]
+        b1["bronze"] --> b2["silver"] --> b3["gold<br/>(incl. marts)"] --> b4["dq_gate"]
     end
     subgraph JS["Streaming Job"]
         direction LR
@@ -241,7 +239,20 @@ flowchart LR
 
 ---
 
-## 9. Repository Layout
+## 9. ML Claim Severity and Monitoring
+The ML job (`resources/ml_job.yml`) has two tasks. `train` (`ml/claim_severity/train.py`) fits a gradient boosting model on log claim amount, measures 5-fold cross-validated MAE, and compares it with a mean-prediction baseline. It registers the model in Unity Catalog and writes the evaluation to `ml.claim_severity_metrics`. The new version gets the `champion` alias only if no champion exists or its cross-validated MAE is strictly lower than the current champion's. `score` loads the champion and writes `gold.claim_severity_predictions`.
+Monitoring views in `monitoring/01_health_views.sql` read Databricks system tables and publish `ops.v_pipeline_updates`, `ops.v_job_runs`, and `ops.v_pipeline_health_daily` for run status and duration.
+```mermaid
+flowchart LR
+    G[("Gold features")] --> TR["train"]
+    TR --> REG["UC model registry<br/>alias: champion"]
+    TR --> MET[("ml.claim_severity_metrics")]
+    REG --> SC["score"]
+    SC --> PRED[("gold.claim_severity_predictions")]
+    SYS[("system tables")] --> MON[("ops health views")]
+```
+---
+## 10. Repository Layout
 
 The repository is a single monorepo. Shared Python code lives in `src/insurance_lakehouse` and is used by both pipelines. `batch` and `streaming` hold the pipeline code and job definitions for each mode. `infra/terraform` holds AWS infrastructure, and `databricks.yml` defines the Databricks resources. `data` contains the generator and small sample files, `tests` holds unit tests, and `.github/workflows` holds the CI/CD definitions.
 
