@@ -5,14 +5,37 @@ name: Deploy (prod)
 on:
   workflow_dispatch:
 
+permissions:
+  contents: read
+concurrency:
+  group: deploy-prod
+  cancel-in-progress: false
 jobs:
+  require-main:
+    # Fails before the prod environment approval is requested when run from any other ref.
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require main branch
+        if: ${{ github.ref != 'refs/heads/main' }}
+        run: |
+          echo "::error::Prod deploys run only from refs/heads/main (got $GITHUB_REF)."
+          exit 1
   deploy:
+    needs: require-main
     runs-on: ubuntu-latest
     if: ${{ vars.DATABRICKS_HOST != '' && vars.DATABRICKS_DEPLOY_PROD == 'true' }}
     environment: prod
     steps:
+      - name: Require alert email
+        env:
+          ALERT_EMAIL: ${{ secrets.ALERT_EMAIL }}
+        run: |
+          if [ -z "$ALERT_EMAIL" ]; then
+            echo "::error::Set the ALERT_EMAIL secret; prod must not use the placeholder address."
+            exit 1
+          fi
       - uses: actions/checkout@v4
-      - uses: databricks/setup-cli@main
+      - uses: databricks/setup-cli@29d6ef6fff8633171b332ddf59dcf0989cb3c42f # v1.33.0
       - run: databricks bundle validate -t prod
         env:
           DATABRICKS_HOST: ${{ vars.DATABRICKS_HOST }}

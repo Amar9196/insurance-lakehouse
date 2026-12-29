@@ -1,0 +1,124 @@
+import json
+import subprocess
+import sys
+from types import SimpleNamespace
+
+import apply_sql
+import pytest
+
+SQL = """-- comment
+CREATE TABLE insurance_dev.ops.t (x INT);
+
+-- another
+INSERT INTO insurance_dev.ops.t VALUES (1);
+SELECT 'job-dev' AS j, '/Volumes/x/landing' AS p;
+"""
+
+
+def test_render_dev_is_unchanged():
+    assert apply_sql.render(SQL, "dev") == SQL
+
+
+def test_render_prod_substitutes_names():
+    out = apply_sql.render("insurance_dev 'job-dev' '/Volumes/x/landing'", "prod")
+    assert out == "insurance_prod 'job-prod' '/Volumes/x/landing_prod'"
+
+
+def test_statements_strip_comments_semicolons_and_empty_chunks():
+    stmts = apply_sql.statements(SQL + ";\n;\n-- only a comment\n")
+    assert stmts[0] == "CREATE TABLE insurance_dev.ops.t (x INT)"
+    assert stmts[1] == "INSERT INTO insurance_dev.ops.t VALUES (1)"
+    assert all(s and not s.startswith("--") and not s.endswith(";") for s in stmts)
+
+
+def _fake_run(monkeypatch, status):
+    calls = []
+
+    def fake(cmd, **kw):
+        calls.append(cmd)
+        return SimpleNamespace(
+            stdout=json.dumps({"statement_id": "s1", "status": status}), returncode=0, stderr=""
+        )
+
+    monkeypatch.setattr(subprocess, "run", fake)
+    return calls
+
+
+def test_run_succeeded(monkeypatch, capsys):
+    calls = _fake_run(monkeypatch, {"state": "SUCCEEDED"})
+    apply_sql.run("SELECT 1", "wh1")
+    body = json.loads(calls[0][calls[0].index("--json") + 1])
+    assert body["warehouse_id"] == "wh1" and body["statement"] == "SELECT 1"
+    assert capsys.readouterr().out == ""
+
+
+@pytest.mark.parametrize("code", ["TABLE_OR_VIEW_NOT_FOUND", "TABLE_DOES_NOT_EXIST"])
+def test_run_skips_missing_objects(monkeypatch, capsys, code):
+    _fake_run(monkeypatch, {"state": "FAILED", "error": {"message": f"[{code}] x"}})
+    apply_sql.run("DROP TABLE t", "wh1")
+    assert "skipped" in capsys.readouterr().out
+
+
+def test_run_raises_on_other_errors(monkeypatch):
+    _fake_run(monkeypatch, {"state": "FAILED", "error": {"message": "boom"}})
+    with pytest.raises(SystemExit) as exc:
+        apply_sql.run("SELECT 1", "wh1")
+    assert "boom" in str(exc.value)
+
+
+def test_run_raises_when_failed_without_error_block(monkeypatch):
+    _fake_run(monkeypatch, {"state": "CANCELED"})
+    with pytest.raises(SystemExit):
+        apply_sql.run("SELECT 1", "wh1")
+
+
+def test_main_runs_every_statement(monkeypatch, tmp_path, capsys):
+    f = tmp_path / "a.sql"
+    f.write_text("SELECT 1;\nSELECT 2;\n")
+    ran = []
+    monkeypatch.setattr(apply_sql, "run", lambda s, w: ran.append((s, w)))
+    monkeypatch.setattr(sys, "argv", ["apply_sql.py", "dev", "wh9", str(f)])
+    apply_sql.main()
+    assert ran == [("SELECT 1", "wh9"), ("SELECT 2", "wh9")]
+    assert "2 statements ran for dev" in capsys.readouterr().out
+
+
+def _sequence(monkeypatch, states):
+    calls = []
+    seq = iter(states)
+
+    def fake(cmd, **kw):
+        calls.append(cmd)
+        return SimpleNamespace(
+            stdout=json.dumps({"statement_id": "s1", "status": next(seq)}), returncode=0, stderr=""
+        )
+
+    monkeypatch.setattr(subprocess, "run", fake)
+    monkeypatch.setattr(apply_sql.time, "sleep", lambda s: None)
+    return calls
+
+
+def test_run_polls_until_succeeded(monkeypatch):
+    states = [{"state": "PENDING"}, {"state": "RUNNING"}, {"state": "SUCCEEDED"}]
+    calls = _sequence(monkeypatch, states)
+    apply_sql.run("SELECT 1", "wh1")
+    assert [c[2] for c in calls] == ["post", "get", "get"]
+    assert calls[1][3] == "/api/2.0/sql/statements/s1"
+
+
+def test_run_times_out_when_statement_never_finishes(monkeypatch):
+    _sequence(monkeypatch, [{"state": "RUNNING"}] * 10)
+    with pytest.raises(SystemExit) as exc:
+        apply_sql.run("SELECT 1", "wh1", max_wait=10)
+    assert "TIMED OUT" in str(exc.value)
+
+
+def test_cli_failure_surfaces_stderr(monkeypatch):
+    monkeypatch.setattr(
+        subprocess,
+        "run",
+        lambda cmd, **kw: SimpleNamespace(stdout="", returncode=1, stderr="bad token"),
+    )
+    with pytest.raises(SystemExit) as exc:
+        apply_sql.run("SELECT 1", "wh1")
+    assert "bad token" in str(exc.value)

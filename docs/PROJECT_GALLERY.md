@@ -124,6 +124,10 @@ and the `ops.dq_gold_checks` table.
 **`ops.dq_gold_checks` lineage and the `ops` schema.** The quality table is fed by Gold dimensions and
 facts and Silver tables, and it is read by the batch job and the dashboard. The tree shows the
 quarantine tables and the checkpoints volume.
+![dim_customer SCD2 sample](images/catalog_dim_customer_scd2.png)
+**`gold.dim_customer` sample data.** `zip`, `risk_tier`, `updated_at`, `valid_from`, `valid_to` and
+`is_current`. Closed rows carry a `valid_to` date and `is_current = false`; the open row for each
+customer has `valid_to = null` and `is_current = true`, the SCD Type 2 history built by AUTO CDC.
 
 ## 5. Cloud integration
 

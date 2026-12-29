@@ -30,7 +30,7 @@ class StdoutSink:
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     p.add_argument("--sink", choices=["kinesis", "file", "stdout"], default="stdout")
-    p.add_argument("--policies-dir", type=Path, default=Path("data/generated/full"))
+    p.add_argument("--policies-dir", type=Path, default=Path("data/generated"))
     p.add_argument("--out-dir", type=Path, default=Path("data/generated/events"))
     p.add_argument("--region", default="us-east-1")
     p.add_argument("--ticks", type=int, default=60, help="number of ticks to run")

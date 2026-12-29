@@ -50,7 +50,7 @@ datasets = [
 
 header = {"widget": {"name": "header", "multilineTextboxSpec": {"lines": [
   "## Personal Auto Insurance: Loss, Frequency and Severity\n", "\n",
-  "Built from the Gold KPI marts. Loss ratio is incurred losses (non-rejected claims) divided by earned premium. Use the Filters page to slice by region and month."]}},
+  "Built from the Gold KPI marts. Loss ratio is incurred losses (non-rejected claims) divided by earned premium. Claim frequency and severity count all reported claims. Claims whose policy did not resolve appear under the region UNKNOWN. Use the Filters page to slice by region and month."]}},
   "position": pos(0, 0, 12, 2)}
 
 layout = [header]
@@ -189,6 +189,47 @@ h_layout.append({"widget": {"name": "h-job-runs", "queries": q("ds_jobruns", [f(
     "frame": {"showTitle": True, "title": "Job runs"}}},
   "position": pos(0, 11, 12, 6)})
 
+# ---------------- claim severity model page ----------------
+datasets += [
+  {"name": "ds_pred", "displayName": "Claim severity predictions",
+   "queryLines": ["SELECT claim_id, claim_type, status, actual_amount, predicted_amount, abs_error ",
+                  "FROM claim_severity_predictions"]},
+  {"name": "ds_metrics", "displayName": "Model evaluation",
+   "queryLines": ["SELECT model_version, training_rows, baseline_cv_mae, model_cv_mae, improvement_pct ",
+                  "FROM ml.claim_severity_metrics WHERE promoted IS NOT FALSE ORDER BY trained_at DESC LIMIT 1"]},
+]
+m_layout = [{"widget": {"name": "m-header", "multilineTextboxSpec": {"lines": [
+  "## Claim Severity Model\n", "\n",
+  "Gradient boosting model on claim, policy, vehicle and customer attributes, registered in Unity Catalog. Errors are 5-fold cross-validated against a baseline that predicts the geometric mean (the mean on the log scale), and shown for the current champion. Predictions below are scored on the training claims, so use the cross-validated numbers for accuracy."]}},
+  "position": pos(0, 0, 12, 2)}]
+m_layout += [
+  dict(counter_raw("m-kpi-model", "Model CV error (MAE)", "ds_metrics", "avg(model_cv_mae)", "AVG(`model_cv_mae`)", USD), position=pos(0, 2, 3, 3)),
+  dict(counter_raw("m-kpi-base", "Baseline CV error (MAE)", "ds_metrics", "avg(baseline_cv_mae)", "AVG(`baseline_cv_mae`)", USD), position=pos(3, 2, 3, 3)),
+  dict(counter_raw("m-kpi-imp", "Improvement over baseline (%)", "ds_metrics", "avg(improvement_pct)", "AVG(`improvement_pct`)", PLAIN1), position=pos(6, 2, 3, 3)),
+  dict(counter_raw("m-kpi-rows", "Training claims", "ds_metrics", "sum(training_rows)", "SUM(`training_rows`)", PLAIN0), position=pos(9, 2, 3, 3)),
+]
+m_layout.append({"widget": {"name": "m-actual-vs-pred", "queries": q("ds_pred", [f("claim_type", "`claim_type`"), f("avg(actual_amount)", "AVG(`actual_amount`)"), f("avg(predicted_amount)", "AVG(`predicted_amount`)")]),
+  "spec": {"version": 3, "widgetType": "bar",
+    "encodings": {"x": {"fieldName": "claim_type", "scale": {"type": "categorical"}, "displayName": "Claim type"},
+                  "y": {"scale": {"type": "quantitative"}, "fields": [
+                      {"fieldName": "avg(actual_amount)", "displayName": "Actual"},
+                      {"fieldName": "avg(predicted_amount)", "displayName": "Predicted"}]}},
+    "mark": {"layout": "group"},
+    "frame": {"showTitle": True, "title": "Average actual vs predicted claim amount by type"}}},
+  "position": pos(0, 5, 7, 6)})
+m_layout.append({"widget": {"name": "m-error-by-type", "queries": q("ds_pred", [f("claim_type", "`claim_type`"), f("avg(abs_error)", "AVG(`abs_error`)")]),
+  "spec": {"version": 3, "widgetType": "bar",
+    "encodings": {"x": {"fieldName": "claim_type", "scale": {"type": "categorical"}, "displayName": "Claim type"},
+                  "y": {"fieldName": "avg(abs_error)", "scale": {"type": "quantitative"}, "displayName": "Mean absolute error"}},
+    "frame": {"showTitle": True, "title": "Mean absolute error by type (training claims)"}}},
+  "position": pos(7, 5, 5, 6)})
+open_cols = ["claim_id", "claim_type", "status", "actual_amount", "predicted_amount"]
+m_layout.append({"widget": {"name": "m-open-claims", "queries": q("ds_pred", [f(c, f"`{c}`") for c in open_cols], True),
+  "spec": {"version": 2, "widgetType": "table",
+    "encodings": {"columns": [{"fieldName": c, "displayName": c.replace("_", " ").title()} for c in open_cols]},
+    "frame": {"showTitle": True, "title": "Claims with predicted amount"}}},
+  "position": pos(0, 11, 12, 7)})
+
 def filt(name, wtype, title, field, display, dsets):
     return {"widget": {"name": name,
       "queries": [{"name": f"{name}_{d}", "query": {"datasetName": d, "fields": [f(field, f"`{field}`")], "disaggregated": False}} for d in dsets],
@@ -204,6 +245,7 @@ dash = {"datasets": datasets,
     {"name": "overview", "displayName": "Overview", "layout": layout, "pageType": "PAGE_TYPE_CANVAS", "layoutVersion": "GRID_V1"},
     {"name": "streaming", "displayName": "Streaming", "layout": s_layout, "pageType": "PAGE_TYPE_CANVAS", "layoutVersion": "GRID_V1"},
     {"name": "health", "displayName": "Pipeline health", "layout": h_layout, "pageType": "PAGE_TYPE_CANVAS", "layoutVersion": "GRID_V1"},
+    {"name": "model", "displayName": "Claim severity model", "layout": m_layout, "pageType": "PAGE_TYPE_CANVAS", "layoutVersion": "GRID_V1"},
     {"name": "filters", "displayName": "Filters", "layout": filters, "pageType": "PAGE_TYPE_GLOBAL_FILTERS", "layoutVersion": "GRID_V1"}],
   "uiSettings": {"theme": {
     "canvasBackgroundColor": {"light": "#FCFCFC", "dark": "#1F272D"},

@@ -10,6 +10,10 @@ Usage:
 import json
 import subprocess
 import sys
+import time
+
+POLL_SECONDS = 5
+MAX_WAIT_SECONDS = 600
 
 
 def render(sql: str, env: str) -> str:
@@ -31,17 +35,26 @@ def statements(sql: str) -> list[str]:
     return out
 
 
-def run(statement: str, warehouse_id: str) -> None:
+def _cli(args: list[str]) -> dict:
+    res = subprocess.run(["databricks", "api", *args], capture_output=True, text=True)
+    if res.returncode != 0:
+        raise SystemExit(f"databricks CLI failed ({res.returncode}): {res.stderr.strip()}")
+    return json.loads(res.stdout)
+
+
+def run(statement: str, warehouse_id: str, max_wait: int = MAX_WAIT_SECONDS) -> None:
     body = json.dumps(
         {"warehouse_id": warehouse_id, "statement": statement, "wait_timeout": "50s"}
     )
-    res = subprocess.run(
-        ["databricks", "api", "post", "/api/2.0/sql/statements", "--json", body],
-        capture_output=True,
-        text=True,
-        check=True,
-    )
-    status = json.loads(res.stdout)["status"]
+    result = _cli(["post", "/api/2.0/sql/statements", "--json", body])
+    waited = 0
+    while result["status"]["state"] in ("PENDING", "RUNNING"):
+        if waited >= max_wait:
+            raise SystemExit(f"TIMED OUT after {max_wait}s: {statement[:80]!r}")
+        time.sleep(POLL_SECONDS)
+        waited += POLL_SECONDS
+        result = _cli(["get", f"/api/2.0/sql/statements/{result['statement_id']}"])
+    status = result["status"]
     if status["state"] != "SUCCEEDED":
         message = status.get("error", {}).get("message", "")
         if "TABLE_DOES_NOT_EXIST" in message or "TABLE_OR_VIEW_NOT_FOUND" in message:

@@ -46,7 +46,7 @@ resource "aws_s3_bucket_lifecycle_configuration" "landing" {
     status = "Enabled"
     filter {}
     expiration {
-      days = 14
+      days = var.landing_expiration_days
     }
     noncurrent_version_expiration {
       noncurrent_days = 7
@@ -60,6 +60,8 @@ resource "aws_kinesis_stream" "streams" {
   name             = each.key
   shard_count      = 1
   retention_period = 24
+  encryption_type  = "KMS"
+  kms_key_id       = "alias/aws/kinesis"
 }
 
 # The IAM role for Unity Catalog is not managed here. Databricks creates it, together with the

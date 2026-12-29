@@ -4,7 +4,13 @@ For each event stream:
   * `<catalog>.silver.<name>`            events that pass all quality rules
   * `<catalog>.ops.quarantine_<name>`    events that fail a rule, with the failed rule names
 
-Deduplication keeps one row per `event_id` within a 10 minute event-time watermark.
+Quality rules run first on every parsed row. Only rows that pass all rules are watermarked and
+deduplicated (one row per `event_id` within a 10 minute event-time watermark), so a malformed
+event can neither advance the watermark nor collapse into another malformed event. Quarantine
+reads the parsed rows before any deduplication and keeps every failing row.
+`event_ts_not_future` rejects events more than MAX_FUTURE_SECONDS (5 minutes, half the watermark)
+ahead of the current time, so one far-future timestamp cannot push the watermark forward and make
+later normal events count as late.
 """
 
 import dlt
@@ -12,6 +18,10 @@ from pyspark.sql import functions as F
 
 CATALOG = spark.conf.get("catalog_name")  # noqa: F821 (provided by the pipeline runtime)
 WATERMARK = "10 minutes"
+MAX_FUTURE_SECONDS = 300
+EVENT_TS_NOT_FUTURE = (
+    f"unix_timestamp(event_ts) <= unix_timestamp(current_timestamp()) + {MAX_FUTURE_SECONDS}"
+)
 
 EVENTS = {
     "claim_events": {
@@ -34,9 +44,7 @@ EVENTS = {
             "event_type_valid": "event_type IN ('FNOL','UPDATED','APPROVED','REJECTED','PAID')",
             "amount_positive": "amount > 0",
             "event_ts_present": "event_ts IS NOT NULL",
-            "event_ts_not_future": (
-                "unix_timestamp(event_ts) <= unix_timestamp(current_timestamp()) + 86400"
-            ),
+            "event_ts_not_future": EVENT_TS_NOT_FUTURE,
         },
     },
     "telematics_events": {
@@ -61,6 +69,7 @@ EVENTS = {
             "speed_plausible": "speed BETWEEN 0 AND 250",
             "location_valid": "latitude BETWEEN -90 AND 90 AND longitude BETWEEN -180 AND 180",
             "event_ts_present": "event_ts IS NOT NULL",
+            "event_ts_not_future": EVENT_TS_NOT_FUTURE,
         },
     },
 }
@@ -75,18 +84,27 @@ def _safe(expr: str) -> str:
     return f"coalesce({expr}, false)"
 
 
-def _typed(name: str):
+def _parse(df, name: str):
     cfg = EVENTS[name]
-    parsed = (
-        spark.readStream.table(f"{CATALOG}.bronze.stream_{name}")  # noqa: F821
-        .withColumn("_e", F.from_json("payload", cfg["schema"]))
-        .select("payload", *KEPT, "_e.*")
+    parsed = df.withColumn("_e", F.from_json("payload", cfg["schema"])).select(
+        "payload", *KEPT, "_e.*"
     )
     cols = [F.expr(e).alias(c) for c, e in cfg["cols"].items()]
-    return (
-        parsed.select(*cols, "payload", *KEPT)
-        .withWatermark("event_ts", WATERMARK)
-        .dropDuplicatesWithinWatermark(["event_id"])
+    return parsed.select(*cols, "payload", *KEPT)
+
+
+def _parsed(name: str):
+    return _parse(spark.readStream.table(f"{CATALOG}.bronze.stream_{name}"), name)  # noqa: F821
+
+
+def _passes_expr(rules: dict):
+    return F.expr(" AND ".join(f"({r})" for r in rules.values()))
+
+
+def _failed_rules_col(rules: dict):
+    return F.filter(
+        F.array(*[F.when(~F.expr(r), F.lit(n)) for n, r in rules.items()]),
+        lambda x: x.isNotNull(),
     )
 
 
@@ -101,7 +119,14 @@ def _define(name: str) -> None:
     )
     @dlt.expect_all_or_drop(rules)
     def _silver():
-        return _typed(name).drop("payload")
+        passes = _passes_expr(rules)
+        return (
+            _parsed(name)
+            .filter(passes)
+            .withWatermark("event_ts", WATERMARK)
+            .dropDuplicatesWithinWatermark(["event_id"])
+            .drop("payload")
+        )
 
     @dlt.table(
         name=f"{CATALOG}.ops.quarantine_{name}",
@@ -109,11 +134,8 @@ def _define(name: str) -> None:
         table_properties={"quality": "quarantine"},
     )
     def _quarantine():
-        failed = F.filter(
-            F.array(*[F.when(~F.expr(r), F.lit(n)) for n, r in rules.items()]),
-            lambda x: x.isNotNull(),
-        )
-        return _typed(name).withColumn("_failed_rules", failed).filter(F.size("_failed_rules") > 0)
+        failed = _failed_rules_col(rules)
+        return _parsed(name).withColumn("_failed_rules", failed).filter(F.size("_failed_rules") > 0)
 
 
 for _name in EVENTS:

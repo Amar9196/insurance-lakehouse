@@ -6,9 +6,9 @@ For every entity:
                                         names of the failed rules in `_failed_rules`
 
 Casts use try_cast so a malformed value becomes NULL (and fails a rule) instead of
-failing the pipeline. Exact duplicates are removed with a watermark-bounded
-deduplication. Versioned entities keep one row per (key, updated_at), which gives
-Gold the change history it needs for SCD Type 2.
+failing the pipeline. Rows are validated first; the rows that pass are then deduplicated
+with a watermark-bounded deduplication. Versioned entities keep one row per
+(key, updated_at), which gives Gold the change history it needs for SCD Type 2.
 
 Pipeline configuration:
     catalog_name  Unity Catalog catalog that holds the bronze, silver and ops schemas
@@ -168,16 +168,33 @@ def _safe(expr: str) -> str:
     return f"coalesce({expr}, false)"
 
 
-def _typed(entity: str):
-    cfg = ENTITIES[entity]
-    cols = [F.expr(e).alias(c) for c, e in cfg["cols"].items()]
-    df = (
-        spark.readStream.table(f"{CATALOG}.bronze.{entity}")  # noqa: F821
-        .select(*cols, *AUDIT_COLS)
-        .withWatermark("_ingest_ts", "1 day")
-        .dropDuplicatesWithinWatermark(cfg["keys"])
+def _select_typed(df, entity: str):
+    cols = [F.expr(e).alias(c) for c, e in ENTITIES[entity]["cols"].items()]
+    return df.select(*cols, *AUDIT_COLS)
+
+
+def _failed_rules_col(rules: dict):
+    return F.filter(
+        F.array(*[F.when(~F.expr(r), F.lit(n)) for n, r in rules.items()]),
+        lambda x: x.isNotNull(),
     )
-    return df
+
+
+def _passes_expr(rules: dict):
+    return F.expr(" AND ".join(f"({r})" for r in rules.values()))
+
+
+def _typed(entity: str):
+    return _select_typed(
+        spark.readStream.table(f"{CATALOG}.bronze.{entity}"), entity  # noqa: F821
+    )
+
+
+def _deduplicated(df, entity: str):
+    """Deduplicate after validation, so an invalid row cannot hide a corrected row with its key."""
+    return df.withWatermark("_ingest_ts", "1 day").dropDuplicatesWithinWatermark(
+        ENTITIES[entity]["keys"]
+    )
 
 
 def _define(entity: str) -> None:
@@ -191,7 +208,7 @@ def _define(entity: str) -> None:
     )
     @dlt.expect_all_or_drop(rules)
     def _silver():
-        return _typed(entity)
+        return _deduplicated(_typed(entity).filter(_passes_expr(rules)), entity)
 
     @dlt.table(
         name=f"{CATALOG}.ops.quarantine_{entity}",
@@ -199,10 +216,7 @@ def _define(entity: str) -> None:
         table_properties={"quality": "quarantine"},
     )
     def _quarantine():
-        failed = F.filter(
-            F.array(*[F.when(~F.expr(r), F.lit(n)) for n, r in rules.items()]),
-            lambda x: x.isNotNull(),
-        )
+        failed = _failed_rules_col(rules)
         return (
             _typed(entity)
             .withColumn("_failed_rules", failed)

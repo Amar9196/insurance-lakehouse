@@ -2,7 +2,9 @@
 
 One streaming table per entity. All columns are kept as strings so that no
 source record is lost to a type mismatch. Typing and validation happen in Silver.
-Malformed or unexpected columns are captured in `_rescued_data`.
+Auto Loader runs with schema evolution `addNewColumns`: a new source column arrives as a new Bronze
+column, which Silver ignores because it selects fixed columns. Nothing in the pipelines reads
+`_rescued_data`; whether it is populated in this mode has not been verified on a real run.
 
 Pipeline configuration:
     landing_root  Root path of the landing volume, for example
