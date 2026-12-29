@@ -4,7 +4,7 @@ html { font-size: 9.5pt; }
 body { font-family: "Times New Roman", Times, "Liberation Serif", serif; line-height: 1.22; color: #000; margin: 0; counter-reset: fig tbl; }
 header.front { text-align: center; margin-bottom: 10pt; }
 h1 { font-size: 20pt; font-weight: bold; line-height: 1.12; margin: 0 0 8pt; }
-#authors { font-size: 11pt; font-style: italic; margin: 0; }
+#authors { text-align: center; font-size: 11pt; font-style: italic; margin: 0; }
 main { padding-right: 3px; column-count: 2; column-gap: 0.25in; column-fill: balance; }
 p { text-align: justify; margin: 0 0 5pt; hyphens: auto; }
 section { margin: 0; }

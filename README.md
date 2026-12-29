@@ -83,7 +83,7 @@ marts under region and coverage `UNKNOWN`. In the first recorded run the WARN ch
 claims. Loss ratio for Jan to Mar in that run: 0.64, 0.68, 0.59. These figures come from that run, not
 from the current code.
 
-Streaming: about 12,000 events in a 10 minute run. Silver removed duplicates and quarantined malformed events. Gold produced 179 fraud alerts across three rules. The gallery screenshots come from other runs and show different counts.
+Streaming, an earlier run (first recorded in the README commit 4dee55a on 2026-12-28; the run's own commit and date were not recorded): about 12,000 events in a 10 minute run. Silver removed duplicates and quarantined malformed events. Gold produced 179 fraud alerts across three rules. The paper (Table XVI, Figs. 28 and 30) reports a different run with 12,344 events and 225 fraud alerts, and the gallery screenshots show the same 225 alerts. The two runs are separate and both sets of figures are kept.
 
 ### Test results
 
